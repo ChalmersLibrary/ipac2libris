@@ -1,0 +1,106 @@
+# ipac2libris   
+
+Proof of concept all-in-one app for extracting structured quality data from previously scanned library cards in Chalmers IPAC and matching them with existing records in Libris. Mainly for local testing and evaluation of prompt etc. (see *Known limitations* below).   
+
+## Requirements    
+
+* Python (>3.10) with required packages (see below)      
+* [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed)   
+* VLM model, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b)   
+* [Tesseract OCR Engine](https://github.com/tesseract-ocr/tesseract)    
+* A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU  
+
+## Installation
+
+Install Ollama (latest version for your o/s)   
+ [download and installation instructions](https://ollama.com/download)  
+
+Start Ollama    
+```
+ollama serve 
+```   
+Download the models to be used   
+```
+ollama pull qwen2.5vl:7b   
+ollama pull bge-m3      
+```    
+Install python dependencies    
+```
+pip install base64 json subprocess sys dotenv urllib lancedb pyarrow rapidfuzz  
+```   
+Install Tesseract (for OCR, recommended)    
+[download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
+
+Test
+``` 
+ollama run qwen2.5vl:7b "Please print Hello world! to the screen"
+```  
+
+## Overview   
+
+The app will look for scanned IPAC cards (images) in */img* and batch process them in two steps:   
+
+### ipac_hybrid.py   
+
+Reads a scanned IPAC library card (jpeg) and transforms the parsed content into a static JSON model. To achieve the best results, this is done in two steps:    
+
+1. **`tesseract_ocr(image_path)`** - the TYPED text on the card is analyzed and extracted by a dedicated OCR engine, using [Tesseract](https://github.com/tesseract-ocr/tesseract).   
+
+2. **`ocr_with_ollama(image_path)`** - the card is then analysed, using [Ollama](https://ollama.com/) with a selected VLM model (currently[qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b)), using both the image and the previously extracted content together with a customized *prompt*.   
+It will attempt to extract the following fields and create a JSON record for matching in the next step:   
+- title   
+- author(s)   
+- editor(s)   
+- location (place of publication)   
+- year (of publication)   
+- language (iso 632-2 code)   
+- publisher   
+- format   
+- extent   
+- series   
+- source (publication)   
+- classification code   
+- local shelf / call number   
+- item(s) information   
+- type of card [monograph, serial, systematic, reference]   
+
+It will also try and provide information on confidence and possible reasons for manual review.    
+
+### libris_match.py
+
+Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) against the Libris union catalog, to check if there is an existing,  corresponding bibliographic record by:
+
+1. **`fetch_libris_candidates(title, author, n=10)`** — queries the Libris [Xsearch API](http://libris.kb.se/xsearch) live with the card's title (+ author, if present) and gets back up to `n` candidate records (title, creator, ISBN, publisher, date, identifier).
+
+2. **`embed_text(text)`** — turns a `"{title} {creator} {date}"` string into a 1024-dim vector using the multilingual `bge-m3` embedding model, run locally via Ollama.
+
+3. **`ensure_cached(table, candidates)`** — embeds every *new* candidate and stores it in a local **LanceDB** table (`./libris_db/libris_candidates`), keyed by Libris identifier. Candidates already in the table (from a previous run) are skipped, so repeated matching doesn't re-fetch or re-embed the same records.   
+
+4. **`match_card(card)`** — the main entry point. For one card record:
+   - builds a query from the card's `title`/`authors`/`year_of_publication`/`location`,
+   - fetches + caches Libris candidates for it,
+   - embeds the query and runs a vector similarity search restricted to *this card's* candidates,
+   - **reranks** the vector-search results with deterministic scoring, since exact bibliographic details matter more than semantic similarity:
+     - weighted blend: **60% title** fuzzy match + **25% author** (surname match or fuzzy) + **15% year** (exact or ±1),
+   - classifies the best-scoring candidate as:
+     - **`matched`** — score ≥ `HIGH_CONFIDENCE_SCORE` (80)
+     - **`possible`** — score ≥ `MEDIUM_CONFIDENCE_SCORE` (50)
+     - **`no_match`** — below that (the best candidate is still returned as `closest_candidate`, so callers can show "closest thing found, but below threshold" instead of nothing)
+
+   Returns `{match, confidence, score, closest_candidate, alternatives}`.
+   
+## Known limitations
+
+* Match quality depends entirely on how clean the card's extracted data are. A short/partial title or an author field still containing OCR noise (e.g. a stray classification-code prefix) will genuinely lower the score even when the record is correct — see `main.py`'s "closest candidate, below confidence threshold" cases for examples.   
+
+* Libris Xsearch is not really built for broad, fuzzy searching - or performance - and should be replaced by a local vectorized copy of the whole Libris db (JSON-LD) when running this full scale.
+
+## CLI usage (batch)  
+
+`python main.py`
+    
+## Output (file)    
+
+`libris_results.tsv``.   
+
+The JSON records are stored in */out* and the Libris records are stored in a LanceDB in */libris_db*.

@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables
+.env
+
+# Local runtime files (keep the folders, ignore their contents)
+out/*
+!out/.gitkeep
+libris_db/*
+!libris_db/.gitkeep
+libris_results.tsv
+
+# macOS
+.DS_Store
