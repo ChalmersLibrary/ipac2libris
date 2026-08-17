@@ -28,7 +28,7 @@ Install python dependencies
 ```
 pip install base64 json subprocess sys dotenv urllib lancedb pyarrow rapidfuzz  
 ```   
-Install Tesseract (for OCR, recommended)    
+Install Tesseract OCR Engine       
 [download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
 
 Test
