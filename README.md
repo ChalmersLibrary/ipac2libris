@@ -1,6 +1,6 @@
 # ipac2libris   
 
-Proof of concept all-in-one app for extracting structured quality data from previously scanned library cards in Chalmers IPAC and matching them with existing records in Libris. Mainly for local testing and prompt evaluation etc (see *Known limitations* below).   
+Proof of concept all-in-one app for extracting structured quality data from previously scanned library cards in Chalmers IPAC and matching them with existing records in Libris. Mainly for local testing and prompt evaluation etc. (see *Known limitations* below).   
 
 ## Requirements    
 
@@ -26,7 +26,7 @@ ollama pull bge-m3
 ```    
 Install python dependencies    
 ```
-pip install ollama dotenv urllib lancedb pyarrow rapidfuzz  
+pip install ollama dotenv lancedb pyarrow rapidfuzz  
 ```   
 Install Tesseract OCR Engine       
 [download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
@@ -93,7 +93,9 @@ Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) agains
 
 * Match quality depends entirely on how clean the card's extracted data are. A short/partial title or an author field still containing OCR noise (e.g. a stray classification-code prefix) will genuinely lower the score even when the record is correct — see `main.py`'s "closest candidate, below confidence threshold" cases for examples.   
 
-* Libris Xsearch is not really built for broad, fuzzy searching - or performance - and should be replaced by a local vectorized copy of the whole Libris db (JSON-LD) when running this full scale.
+* Libris Xsearch is not really built for broad, fuzzy searching - or performance - and should be replaced by a local vectorized copy of the whole Libris db (JSON-LD) when running this full scale.   
+
+* The current VLM *qwen2.5vl:7b* is an entry-level model for executing this app and testing the workflow with decent performance on a local PC. When running full scale, recommended VLM models should probably be *qwen3-vl:32b* (22 GB) or *qwen3-vl:235b-a22b* (142 GB, best, but would require serious multi-GPU headroom).       
 
 ## CLI usage (batch)  
 
