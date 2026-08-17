@@ -1,6 +1,6 @@
 # ipac2libris   
 
-Proof of concept all-in-one app for extracting structured quality data from previously scanned library cards in Chalmers IPAC and matching them with existing records in Libris. Mainly for local testing and evaluation of prompt etc. (see *Known limitations* below).   
+Proof of concept all-in-one app for extracting structured quality data from previously scanned library cards in Chalmers IPAC and matching them with existing records in Libris. Mainly for local testing and prompt evaluation etc (see *Known limitations* below).   
 
 ## Requirements    
 
@@ -46,7 +46,7 @@ Reads a scanned IPAC library card (jpeg) and transforms the parsed content into 
 
 1. **`tesseract_ocr(image_path)`** - the TYPED text on the card is analyzed and extracted by a dedicated OCR engine, using [Tesseract](https://github.com/tesseract-ocr/tesseract).   
 
-2. **`ocr_with_ollama(image_path)`** - the card is then analysed, using [Ollama](https://ollama.com/) with a selected VLM model (currently[qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b)), using both the image and the previously extracted content together with a customized *prompt*.   
+2. **`ocr_with_ollama(image_path)`** - the card is then analysed, using Ollama with a selected VLM model (currently *qwen2.5vl:7b*), using both the image and the previously extracted content together with a customized *prompt*.   
 It will attempt to extract the following fields and create a JSON record for matching in the next step:   
 - title   
 - author(s)   
@@ -101,6 +101,6 @@ Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) agains
     
 ## Output (file)    
 
-`libris_results.tsv``.   
+`libris_results.tsv`      
 
 The JSON records are stored in */out* and the Libris records are stored in a LanceDB in */libris_db*.
