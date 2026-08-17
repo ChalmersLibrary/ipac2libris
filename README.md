@@ -6,7 +6,7 @@ Proof of concept all-in-one app for extracting structured quality data from prev
 
 * Python (>3.10) with required packages (see below)      
 * [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed)   
-* VLM model, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b) and [bge-m3](https://huggingface.co/BAAI/bge-m3) (for vectorization)      
+* VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b) and [bge-m3](https://huggingface.co/BAAI/bge-m3) (for vectorisation)      
 * [Tesseract OCR Engine](https://github.com/tesseract-ocr/tesseract)    
 * A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU  
 
