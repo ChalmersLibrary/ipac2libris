@@ -26,7 +26,7 @@ ollama pull bge-m3
 ```    
 Install python dependencies    
 ```
-pip install base64 json subprocess sys dotenv urllib lancedb pyarrow rapidfuzz  
+pip install ollama dotenv urllib lancedb pyarrow rapidfuzz  
 ```   
 Install Tesseract OCR Engine       
 [download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
