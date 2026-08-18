@@ -22,10 +22,8 @@ def embed_text(text):
     response = ollama.embed(model=embed_model, input=text)
     return response.embeddings[0]
 
-def fetch_libris_candidates(title, author=None, year=None, n=10):
+def fetch_libris_candidates(title, year=None, n=10):
     query = title or ""
-    if author:
-        query = f"{query} {author}"
     if year:
         query = f"{query} {year}"
 
@@ -145,13 +143,13 @@ def match_card(card, top_k=10):
     if not title:
         return {"match": None, "confidence": "no_match", "reason": "no_title_extracted"}
 
-    candidates = fetch_libris_candidates(title, author, year,  n=top_k)
+    candidates = fetch_libris_candidates(title, year,  n=top_k)
 
     db = lancedb.connect(db_path)
     table = _get_table(db)
     ensure_cached(table, candidates)
 
-    query_text = _candidate_text({"title": title, "creator": author, "date": year})
+    query_text = _candidate_text({"title": title, "date": year})
     query_vector = embed_text(query_text)
 
     identifiers = [c.get("identifier") for c in candidates if c.get("identifier")]

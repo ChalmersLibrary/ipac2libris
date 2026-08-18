@@ -75,14 +75,14 @@ It will also try and provide information on confidence and possible reasons for 
 
 Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) against the Libris union catalog, to check if there is an existing, corresponding bibliographic record by:
 
-1. **`fetch_libris_candidates(title, author, year, n=10)`** — queries the Libris [Xsearch API](http://libris.kb.se/xsearch) live with the card's title (+ author and year if present) and gets back up to `n` candidate records (title, creator, ISBN, publisher, date, identifier).
+1. **`fetch_libris_candidates(title, author, year, n=10)`** — queries the Libris [Xsearch API](http://libris.kb.se/xsearch) live with the card's title + year (only for now, due to Xsearch limitations, see below) and gets back up to `n` candidate records (title, creator, ISBN, publisher, date, identifier).
 
-2. **`embed_text(text)`** — turns a `"{title} {creator} {date}"` string into a 1024-dim vector using the multilingual `bge-m3` embedding model, run locally via Ollama.
+2. **`embed_text(text)`** — turns a `"{title} {date}"` string into a 1024-dim vector using the multilingual `bge-m3` embedding model, run locally via Ollama.
 
 3. **`ensure_cached(table, candidates)`** — embeds every *new* candidate and stores it in a local **LanceDB** table (`./libris_db/libris_candidates`), keyed by Libris identifier. Candidates already in the table (from a previous run) are skipped, so repeated matching doesn't re-fetch or re-embed the same records.   
 
 4. **`match_card(card)`** — the main entry point. For one card record:
-   - builds a query from the card's `title`/`authors`/`year_of_publication`/`location`,
+   - builds a query from the card's `title`/`year_of_publication`,
    - fetches + caches Libris candidates for it,
    - embeds the query and runs a vector similarity search restricted to *this card's* candidates,
    - **reranks** the vector-search results with deterministic scoring, since exact bibliographic details matter more than semantic similarity:
