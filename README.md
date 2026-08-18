@@ -1,6 +1,6 @@
 # ipac2libris   
 
-Proof of concept all-in-one app for extracting structured quality data from previously scanned library cards in Chalmers IPAC and matching them with existing records in Libris. Mainly for local testing and prompt evaluation etc. (see *Known limitations* below).   
+Proof of concept all-in-one app for extracting structured quality data from previously scanned library cards in Chalmers IPAC and matching them with existing records in Libris. Mainly for local testing and prompt evaluation etc. (see *Known limitations* below), but should be possible to upscale.    
 
 ## Requirements    
 
@@ -36,6 +36,10 @@ Test
 ollama run qwen2.5vl:7b "Please print Hello world! to the screen"
 ```  
 
+## Configuration   
+
+Copy *env_examples* to *.env* if you want to configure some of the runtime variables (or use the default values in the scripts).    
+
 ## Overview   
 
 The app will look for scanned IPAC cards (images) in */img* and batch process them in two steps:   
@@ -46,8 +50,8 @@ Reads a scanned IPAC library card (jpeg) and transforms the parsed content into 
 
 1. **`tesseract_ocr(image_path)`** - the TYPED text on the card is analyzed and extracted by a dedicated OCR engine, using [Tesseract](https://github.com/tesseract-ocr/tesseract).   
 
-2. **`ocr_with_ollama(image_path)`** - the card is then analysed, using Ollama with a selected VLM model (currently *qwen2.5vl:7b*), using both the image and the previously extracted content together with a customized *prompt*.   
-It will attempt to extract the following fields and create a JSON record for matching in the next step:   
+2. **`ollama_ocr(image_path)`** - the card is then analysed, using Ollama with a selected VLM model (currently *qwen2.5vl:7b*), using both the image and the previously extracted content together with a customized *prompt*.   
+It will attempt to extract the following fields and create a JSON record, used for matching in the next step:   
 - title   
 - author(s)   
 - editor(s)   
@@ -61,16 +65,17 @@ It will attempt to extract the following fields and create a JSON record for mat
 - source (publication)   
 - classification code   
 - local shelf / call number   
-- item(s) information   
+- item(s) information  
+- notes     
 - type of card [monograph, serial, systematic, reference]   
 
 It will also try and provide information on confidence and possible reasons for manual review.    
 
 ### libris_match.py
 
-Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) against the Libris union catalog, to check if there is an existing,  corresponding bibliographic record by:
+Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) against the Libris union catalog, to check if there is an existing, corresponding bibliographic record by:
 
-1. **`fetch_libris_candidates(title, author, n=10)`** — queries the Libris [Xsearch API](http://libris.kb.se/xsearch) live with the card's title (+ author, if present) and gets back up to `n` candidate records (title, creator, ISBN, publisher, date, identifier).
+1. **`fetch_libris_candidates(title, author, year, n=10)`** — queries the Libris [Xsearch API](http://libris.kb.se/xsearch) live with the card's title (+ author and year if present) and gets back up to `n` candidate records (title, creator, ISBN, publisher, date, identifier).
 
 2. **`embed_text(text)`** — turns a `"{title} {creator} {date}"` string into a 1024-dim vector using the multilingual `bge-m3` embedding model, run locally via Ollama.
 
@@ -87,7 +92,9 @@ Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) agains
      - **`possible`** — score ≥ `MEDIUM_CONFIDENCE_SCORE` (50)
      - **`no_match`** — below that (the best candidate is still returned as `closest_candidate`, so callers can show "closest thing found, but below threshold" instead of nothing)
 
-   Returns `{match, confidence, score, closest_candidate, alternatives}`.
+   Returns `{match, confidence, score, closest_candidate, alternatives}`.   
+
+   **Note:** the Libris Xsearch is not really suitable for this task (see *Known limitations* below) and should be replaced.      
    
 ## Known limitations
 
@@ -95,11 +102,14 @@ Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) agains
 
 * Libris Xsearch is not really built for broad, fuzzy searching - or performance - and should be replaced by a local vectorized copy of the whole Libris db (JSON-LD) when running this full scale.   
 
-* The current VLM *qwen2.5vl:7b* is an entry-level model for executing this app and testing the workflow with decent performance on a local PC. When running full scale, recommended VLM models should probably be *qwen3-vl:32b* (22 GB) or *qwen3-vl:235b-a22b* (142 GB, best, but would require serious multi-GPU headroom).       
+* The current VLM *qwen2.5vl:7b* is a lightweight model for executing this app and testing the workflow with decent performance on a local PC. When running this full scale, recommended VLM models would probably be *qwen3-vl:32b* (22 GB) or *qwen3-vl:235b-a22b* (142 GB, best, but also require serious multi-GPU headroom).       
 
 ## CLI usage (batch)  
 
-`python main.py`
+`python main.py`   
+
+Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for prompt testing.        
+`python ipac_hybris.py <image_path>`   
     
 ## Output (file)    
 

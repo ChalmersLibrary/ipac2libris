@@ -1,3 +1,4 @@
+import os
 import ollama
 import base64
 import json
@@ -7,9 +8,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-VLM_MODEL = "qwen2.5vl:7b"
-#VLM_MODEL = "qwen3.5"  # alternative model with larger context window
-#VLM_MODEL = "blaifa/InternVL3_5:8b"  # alternative model with larger context window
+vlm_model = os.environ.get("VLM_MODEL", "qwen2.5vl:7b")
 
 def tesseract_ocr(image_path):
     result = subprocess.run(
@@ -18,8 +17,7 @@ def tesseract_ocr(image_path):
     )
     return result.stdout.strip()
 
-
-def ocr_with_ollama(image_path):
+def ollama_ocr(image_path):
     with open(image_path, "rb") as f:
         image_data = base64.standard_b64encode(f.read()).decode("utf-8")
 
@@ -68,7 +66,7 @@ Also include these quality/review fields:
 Return as JSON only, no explanation."""
 
     response = ollama.chat(
-        model=VLM_MODEL,
+        model=vlm_model,
         options={
                 'num_ctx': 16384  # default is 4096, increase if needed for larger context
                 },
@@ -100,6 +98,6 @@ if __name__ == "__main__":
         print("Usage: python ipac_hybrid.py <image_path>")
         sys.exit(1)
 
-    response_json = ocr_with_ollama(sys.argv[1])
+    response_json = ollama_ocr(sys.argv[1])
     print("Response for " + sys.argv[1] + ":")
     print(json.dumps(response_json, indent=2, ensure_ascii=False))

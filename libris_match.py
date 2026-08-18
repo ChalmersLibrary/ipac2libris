@@ -2,41 +2,41 @@ import json
 import sys
 import urllib.parse
 import urllib.request
-
+import os
 import lancedb
 import ollama
 import pyarrow as pa
 from rapidfuzz import fuzz
 
-EMBED_MODEL = "bge-m3"
-EMBED_DIM = 1024
-DB_PATH = "./libris_db"
-TABLE_NAME = "libris_candidates"
+embed_model = os.environ.get("EMBED_MODEL", "bge-m3")
+embed_dim = int(os.environ.get("EMBED_DIM", 1024))
+db_path = "./libris_db"
+table_name = "libris_candidates"
 
-XSEARCH_URL = "http://libris.kb.se/xsearch"
+xsearch_url = "http://libris.kb.se/xsearch"
 
-HIGH_CONFIDENCE_SCORE = 80
-MEDIUM_CONFIDENCE_SCORE = 50
-
+high_confidence_score = int(os.environ.get("LIBRIS_MATH_HIGH_CONFIDENCE_SCORE", 80))
+medium_confidence_score = int(os.environ.get("LIBRIS_MATH_MEDIUM_CONFIDENCE_SCORE", 40))
 
 def embed_text(text):
-    response = ollama.embed(model=EMBED_MODEL, input=text)
+    response = ollama.embed(model=embed_model, input=text)
     return response.embeddings[0]
 
-
-def fetch_libris_candidates(title, author=None, n=10):
+def fetch_libris_candidates(title, author=None, year=None, n=10):
     query = title or ""
     if author:
         query = f"{query} {author}"
+    if year:
+        query = f"{query} {year}"
 
     params = {"query": query.strip(), "format": "json", "n": n}
-    url = XSEARCH_URL + "?" + urllib.parse.urlencode(params)
+    print(f"Fetching candidates from Libris with query: {query.strip()}")
+    url = xsearch_url + "?" + urllib.parse.urlencode(params)
 
     with urllib.request.urlopen(url, timeout=30) as resp:
         data = json.loads(resp.read().decode("utf-8"))
 
     return data.get("xsearch", {}).get("list", [])
-
 
 def _get_table(db):
     schema = pa.schema([
@@ -46,13 +46,12 @@ def _get_table(db):
         pa.field("isbn", pa.string()),
         pa.field("publisher", pa.string()),
         pa.field("date", pa.string()),
-        pa.field("vector", pa.list_(pa.float32(), EMBED_DIM)),
+        pa.field("vector", pa.list_(pa.float32(), embed_dim)),
     ])
     try:
-        return db.open_table(TABLE_NAME)
+        return db.open_table(table_name)
     except (FileNotFoundError, ValueError):
-        return db.create_table(TABLE_NAME, schema=schema)
-
+        return db.create_table(table_name, schema=schema)
 
 def _as_text(value):
     """Xsearch fields are sometimes a string, sometimes a list (multiple authors/dates/publishers)."""
@@ -61,15 +60,12 @@ def _as_text(value):
     if isinstance(value, list):
         return " ".join(str(v) for v in value if v)
     return str(value)
-
-
 def _candidate_text(candidate):
     return " ".join(
         _as_text(candidate.get(field))
         for field in ("title", "creator", "date")
         if _as_text(candidate.get(field))
     )
-
 
 def ensure_cached(table, candidates):
     existing_ids = set()
@@ -96,12 +92,10 @@ def ensure_cached(table, candidates):
     if new_rows:
         table.add(new_rows)
 
-
 def _surname(name):
     if not name:
         return ""
     return name.split(",")[0].strip().lower()
-
 
 def _rerank(query_title, query_author, query_year, query_isbn, rows):
     scored = []
@@ -127,7 +121,7 @@ def _rerank(query_title, query_author, query_year, query_isbn, rows):
             elif row_year and abs(int(row_year) - int(query_year)) <= 1:
                 year_score = 60
 
-        composite = 0.6 * title_score + 0.25 * author_score + 0.15 * year_score
+        composite = 0.6 * title_score + 0.20 * author_score + 0.20 * year_score
         scored.append({**row, "score": round(composite, 1), "reason": "weighted_match"})
 
     scored.sort(key=lambda r: r["score"], reverse=True)
@@ -151,9 +145,9 @@ def match_card(card, top_k=10):
     if not title:
         return {"match": None, "confidence": "no_match", "reason": "no_title_extracted"}
 
-    candidates = fetch_libris_candidates(title, author, n=top_k)
+    candidates = fetch_libris_candidates(title, author, year,  n=top_k)
 
-    db = lancedb.connect(DB_PATH)
+    db = lancedb.connect(db_path)
     table = _get_table(db)
     ensure_cached(table, candidates)
 
@@ -178,9 +172,9 @@ def match_card(card, top_k=10):
         return {"match": None, "confidence": "no_match", "reason": "no_candidates_found", "alternatives": []}
 
     best = ranked[0]
-    if best["score"] >= HIGH_CONFIDENCE_SCORE:
+    if best["score"] >= high_confidence_score:
         confidence = "matched"
-    elif best["score"] >= MEDIUM_CONFIDENCE_SCORE:
+    elif best["score"] >= medium_confidence_score:
         confidence = "possible"
     else:
         confidence = "no_match"
@@ -192,7 +186,6 @@ def match_card(card, top_k=10):
         "closest_candidate": best,
         "alternatives": ranked[1:5],
     }
-
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
