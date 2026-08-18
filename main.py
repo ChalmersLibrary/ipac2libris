@@ -6,8 +6,8 @@ import os
 from ipac_hybrid import ollama_ocr
 from libris_match import match_card
 
-img_dir = "img"
-out_dir = "out"
+img_dir = os.environ.get("IMG_DIR", "img")
+out_dir = os.environ.get("OUT_DIR", "out")
 results_tsv = os.environ.get("RESULTS_TSV", "libris_results.tsv")
 
 confidence_labels = {
