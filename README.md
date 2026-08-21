@@ -46,11 +46,11 @@ The app will look for scanned IPAC cards (images) in */img* and batch process th
 
 ### ipac_hybrid.py   
 
-Reads a scanned IPAC library card (jpeg) and transforms the parsed content into a static JSON model. To achieve the best results, this is done in two steps:    
+Reads a scanned IPAC library card (jpeg) and transforms the parsed content into a pre-defined JSON model - `IpacCatalogCard`. To achieve the best results, this is done in two steps:    
 
 1. **`tesseract_ocr(image_path)`** - the TYPED text on the card is analyzed and extracted by a dedicated OCR engine, using [Tesseract](https://github.com/tesseract-ocr/tesseract).   
 
-2. **`ollama_ocr(image_path)`** - the card is then analysed, using Ollama with a selected VLM model (currently *qwen2.5vl:7b*), using both the image and the previously extracted content together with a customized *prompt*.   
+2. **`ollama_ocr(image_path)`** - the card is then analysed, using Ollama with a selected VLM model (currently *qwen2.5vl:7b*), using both the image and the previously extracted content together with a customized *prompt* (included in the JSON model).   
 It will attempt to extract the following fields and create a JSON record, used for matching in the next step:   
 - title   
 - author(s)   
