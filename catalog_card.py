@@ -1,7 +1,6 @@
 from typing import List, Optional
 from pydantic import BaseModel, Field
 
-
 class IpacCatalogCard(BaseModel):
     """Field descriptions hold the exact prompt wording tested against the VLM, including notations (spaces etc.) — they are
     injected into the extraction prompt verbatim (see field_instructions), so any rewording

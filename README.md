@@ -24,9 +24,9 @@ Download the models to be used
 ollama pull qwen2.5vl:7b   
 ollama pull bge-m3      
 ```    
-Install python dependencies    
+Install required python packages    
 ```
-pip install ollama dotenv lancedb pyarrow rapidfuzz pydantic    
+pip install ollama dotenv lancedb pyarrow rapidfuzz typing pydantic    
 ```   
 Install Tesseract OCR Engine       
 [download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
