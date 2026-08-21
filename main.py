@@ -82,7 +82,7 @@ def process_images():
 def write_tsv(rows):
     with open(results_tsv, "w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f, delimiter="\t")
-        writer.writerow(["Ipac ID", "Title", "Year", "monograph_card", "Result", "Libris citation", "Libris ID", "Score", "Notes"])
+        writer.writerow(["ipac_ID", "ipac_title", "ipac_year", "monograph_card", "match_result", "libris_citation", "libris_ID", "score", "notes"])
         writer.writerows(rows)
 
 

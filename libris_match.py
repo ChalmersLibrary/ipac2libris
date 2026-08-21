@@ -3,10 +3,13 @@ import sys
 import urllib.parse
 import urllib.request
 import os
+import re
 import lancedb
 import ollama
 import pyarrow as pa
 from rapidfuzz import fuzz
+
+_ALLOWED_RE = re.compile(r"[^\w ,.]")  # keep alphanumeric, space, comma, dot
 
 embed_model = os.environ.get("EMBED_MODEL", "bge-m3")
 embed_dim = int(os.environ.get("EMBED_DIM", 1024))
@@ -26,9 +29,10 @@ def fetch_libris_candidates(title, year=None, n=10):
     query = title or ""
     if year:
         query = f"{query} {year}"
+    query = _ALLOWED_RE.sub("", query).strip()
 
-    params = {"query": query.strip(), "format": "json", "n": n}
-    print(f"Fetching candidates from Libris with query: {query.strip()}")
+    params = {"query": query, "format": "json", "n": n}
+    print(f"Fetching candidates from Libris with query: {query}")
     url = xsearch_url + "?" + urllib.parse.urlencode(params)
 
     with urllib.request.urlopen(url, timeout=30) as resp:

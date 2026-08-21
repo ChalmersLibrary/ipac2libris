@@ -75,7 +75,7 @@ It will also try and provide information on confidence and possible reasons for 
 
 Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) against the Libris union catalog, to check if there is an existing, corresponding bibliographic record by:
 
-1. **`fetch_libris_candidates(title, author, year, n=10)`** — queries the Libris [Xsearch API](http://libris.kb.se/xsearch) live with the card's title + year (only for now, due to Xsearch limitations, see below) and gets back up to `n` candidate records (title, creator, ISBN, publisher, date, identifier).
+1. **`fetch_libris_candidates(title, year, n=10)`** — queries the Libris [Xsearch API](http://libris.kb.se/xsearch) live with the card's title + year (only for now, due to Xsearch limitations, see below) and gets back up to `n` candidate records (title, creator, ISBN, publisher, date, identifier).
 
 2. **`embed_text(text)`** — turns a `"{title} {date}"` string into a 1024-dim vector using the multilingual `bge-m3` embedding model, run locally via Ollama.
 

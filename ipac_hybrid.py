@@ -12,7 +12,8 @@ vlm_model = os.environ.get("VLM_MODEL", "qwen2.5vl:7b")
 
 def tesseract_ocr(image_path):
     result = subprocess.run(
-        ["tesseract", image_path, "-", "-l", "swe+eng", "--psm", "6"],
+        ["tesseract", image_path, "-", "-l", "swe", "--psm", "6",
+         "-c", "load_system_dawg=0", "-c", "load_freq_dawg=0"],
         capture_output=True, text=True, check=True
     )
     return result.stdout.strip()
@@ -55,6 +56,7 @@ Using both the image and the OCR transcription above, extract these fields if pr
 - bottom_note (bottom center, usually an acronym, e.g. ["vb" or "kh"])
 - systematic_card, 1 or 0, return 1 if the card only consists of a single call number and short description (otherwise return 0)
 - reference_card, 1 or 0, return 1 if reference has a value, otherwise return 0
+- article_reference_card, 1 or 0, return 1 if the card is a reference to an article (usually indicated by "i:" or "in:" or "ur:" followed by a journal name and sometimes a volume/issue/year), otherwise return 0
 - serial_publication_card, 1 or 0, usually indicated by year_of_publication being a range (e.g. "1950-") or multiple years (e.g. "1990, 1992, 1995"), often has information about volume ("vol." or "Vol.")
 - multipart_work_card, 1 or 0, return 1 if the card is describing a multipart work, usually identified with "Bd" or Band" or "bd." or "Bd" followed by numbers, eg "Bd 1-2" , otherwise return 0
 - monograph_card, 1 or 0, return 1 if all the previous are 0 and the card has a title and author/editor, otherwise return 0
