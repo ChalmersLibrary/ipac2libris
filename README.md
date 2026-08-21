@@ -26,7 +26,7 @@ ollama pull bge-m3
 ```    
 Install python dependencies    
 ```
-pip install ollama dotenv lancedb pyarrow rapidfuzz  
+pip install ollama dotenv lancedb pyarrow rapidfuzz pydantic    
 ```   
 Install Tesseract OCR Engine       
 [download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
@@ -42,11 +42,15 @@ Copy *env_examples* to *.env* if you want to configure some of the runtime varia
 
 ## Overview   
 
-The app will look for scanned IPAC cards (images) in */img* and batch process them in two steps:   
+The app will look for scanned IPAC cards (images) in */img* and batch process them in two steps, using:   
+
+### catalog_card.py   
+
+Contain the pre-defined static `IpacCatalogCard` model, also including the *prompt* variables for each extracted field.    
 
 ### ipac_hybrid.py   
 
-Reads a scanned IPAC library card (jpeg) and transforms the parsed content into a pre-defined JSON model - `IpacCatalogCard`. To achieve the best results, this is done in two steps:    
+Reads a scanned IPAC library card (jpeg) and transforms the extracted content into the JSON model. To achieve the best results, this is done in two steps:    
 
 1. **`tesseract_ocr(image_path)`** - the TYPED text on the card is analyzed and extracted by a dedicated OCR engine, using [Tesseract](https://github.com/tesseract-ocr/tesseract).   
 
