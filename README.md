@@ -1,6 +1,6 @@
 # ipac2libris   
 
-Proof of concept all-in-one app for extracting structured quality data from previously scanned library cards in Chalmers IPAC and matching them with existing records in Libris. Mainly for local testing and prompt evaluation etc. (see *Known limitations* below), but should be possible to upscale.    
+Proof of concept all-in-one app for extracting structured quality data from previously scanned library cards in Chalmers IPAC and matching them with existing records in the national library catalog Libris. Mainly for local testing and prompt evaluation etc. (see *Known limitations* below), but should be possible to upscale.    
 
 ## Requirements    
 
