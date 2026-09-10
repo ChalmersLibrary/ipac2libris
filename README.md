@@ -64,6 +64,7 @@ It will attempt to extract the following fields and create a JSON record, used f
 - language (iso 632-2 code)   
 - publisher   
 - format   
+- edition   
 - extent   
 - series   
 - source (publication)   
@@ -100,19 +101,24 @@ Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) agains
 
    **Note:** the Libris Xsearch is not really suitable for this task (see *Known limitations* below) and should be replaced.      
    
+### download_images.py   
+
+Helper utility for batch downloading IPAC images (jpeg) to local storage, using a given range of id:s. See the actual script for more documentation and available parameters.  
+
 ## Known limitations
 
 * Match quality depends entirely on how clean the card's extracted data are. A short/partial title or an author field still containing OCR noise (e.g. a stray classification-code prefix) will genuinely lower the score even when the record is correct — see `main.py`'s "closest candidate, below confidence threshold" cases for examples.   
 
-* Libris Xsearch is not really built for broad, fuzzy searching - or performance - and should be replaced by a local vectorized copy of the whole Libris db (JSON-LD) when running this full scale.   
+* Libris Xsearch is not really built for broad, fuzzy searching - or performance - and should be replaced by a local vectorized copy of the whole Libris db (JSON-LD) when running this full scale. OCR and Libris matching should possible be run as two separate steps.      
 
-* The current VLM *qwen2.5vl:7b* is a lightweight model for executing this app and testing the workflow with decent performance on a local PC. When running this full scale, recommended VLM models would probably be *qwen3-vl:32b* (22 GB) or *qwen3-vl:235b-a22b* (142 GB, best, but also require serious multi-GPU headroom).       
+* The current VLM *qwen2.5vl:7b* is a lightweight model for executing this app and testing the workflow with decent performance on a local PC. When running this full scale, recommended VLM models would probably be *qwen3-vl:30b*, *qwen3-vl:32b* (more demanding) or *qwen3-vl:235b-a22b* (142 GB, best, but also require very large multi-GPU headroom).       
 
 ## CLI usage (batch)  
 
 `python main.py`   
 
-Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for prompt testing.        
+Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for prompt testing.       
+ 
 `python ipac_hybris.py <image_path>`   
     
 ## Output (file)    

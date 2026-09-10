@@ -8,7 +8,7 @@ class IpacCatalogCard(BaseModel):
 
     authors: List[str] = Field(default_factory=list, description=(
         ' (surnames are often underlined and sometimes following the first name, "/" is often used '
-        'to mark calling name, / should be excluded in response), include commas and dots as is, '
+        'to mark calling name, / should be removed in response), include commas and dots as is, '
         'return multiple as a list'
     ))
     editors: List[str] = Field(default_factory=list, description=(
@@ -16,18 +16,25 @@ class IpacCatalogCard(BaseModel):
         '"firstname lastname" (if possible to determine, otherwise return as is)'
     ))
     title: Optional[str] = Field(None, description=(
-        ' - usually the line below authors, should never start with "=" (then it is a series instead), '
+        ' - usually the line below authors, should never start with "=" (then it is a series title instead), '
         'include commas and dots as is'
     ))
     language: Optional[str] = Field(None, description=(
         ' - if possible try and determine the language of title, return as iso-639-2 code [eg. "eng" for '
         'English, "swe" for Swedish, "ger" for German], otherwise return null'
     ))
-    place_of_publication: Optional[str] = None
+    place_of_publication: Optional[str] = Field(None, description=(
+        ', sometimes handwritten within square brackets, e.g. "[Stockholm]" or "[Uppsala]" '
+    ))
     publisher: Optional[str] = None
-    year_of_publication: Optional[str] = None
+    year_of_publication: Optional[str] = Field(None, description=(
+        ' - if possible, return as a 4-digit year (string), otherwise return as is (e.g. "1950-")'
+    ))
     extent: Optional[str] = Field(None, description=(
         ' - number of pages, (often preceded or followed by "s." or "sidor" or or "s" or "p" or "pp")'
+    ))
+    edition: Optional[str] = Field(None, description=(
+        ' - usually numeric and followed by "uppl." or "uppl" or "upplaga" or "edition" or "ed." or "ed" or "utgåva" or "utg"'
     ))
     format: List[str] = Field(default_factory=list, description=(
         ' - Example of formats are ["Br.", "Br", "(Br)", "(Br.)", "4:o", "8:o", "12:o", "Fol"], '
@@ -64,7 +71,9 @@ class IpacCatalogCard(BaseModel):
         'numbers [short year + number, e.g. "53.123"]), sometimes preceded by an abbreviation, e.g. "Sv.", '
         'that should be included in response, usually typed, remove any trailing dots "." from items in response)'
     ))
-    reference: Optional[str] = Field(None, description=' (usually preceded by "se: " or "se " or "hänvis" or "ref:" or "I:")')
+    reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:". Author name(s) or subject on top left is usually preceeded by "+")')
+    chans: List[str] = Field(default_factory=list, description=' (Only return a value if there is a typed note starting with (exact) "Chans: " and one or more numerical comma separated identifiers, usually in the bottom right corner. Only return the numeric id as list of string(s).)')
+    in_chans: bool = Field(False, description=' (true/false — set true if the card has a Chans field (and it has a value), otherwise false)')
     notes: Optional[str] = None
     bottom_note: Optional[str] = Field(None, description=' (bottom center, usually an acronym, e.g. ["vb" or "kh"])')
     systematic_card: bool = Field(False, description=(
@@ -85,7 +94,7 @@ class IpacCatalogCard(BaseModel):
         'Band" or "bd." or "Bd" followed by numbers, eg "Bd 1-2" , otherwise return 0'
     ))
     monograph_card: bool = Field(False, description=(
-        ', 1 or 0, return 1 if all the previous are 0 and the card has a title and author/editor, otherwise return 0'
+        ', 1 or 0, return 1 if all the previous are 0 and the card has a title and author/editor, otherwise return 0. Return 0 if the card is a reference card, serial publication card, or multipart work card'
     ))
     needs_review: bool = Field(False, description=(
         ' (true/false — set true if you are uncertain about any part of the transcription and/or overall '
