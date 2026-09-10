@@ -117,8 +117,8 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 
 `python main.py`   
 
-Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for prompt testing.       
- 
+Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for VLM and prompt testing:       
+
 `python ipac_hybris.py <image_path>`   
     
 ## Output (file)    
