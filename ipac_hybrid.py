@@ -65,7 +65,9 @@ Return as JSON only, no explanation."""
         text = text.strip()
 
     try:
-        return IpacCatalogCard.model_validate_json(text).model_dump()
+        result = IpacCatalogCard.model_validate_json(text).model_dump()
+        result["vlm"] = vlm_model
+        return result
     except (json.JSONDecodeError, ValueError) as e:
         print(f"JSON parse error: {e}")
         print(f"Raw response:\n{text}")

@@ -53,9 +53,9 @@ class IpacCatalogCard(BaseModel):
         'not be included in response, sometimes preceded by "+" that should not be included in response)'
     ))
     shelf: Optional[str] = Field(None, description=(
-        ' (in the form of a square root symbol followed by a string, e.g. "√123-456", often preceded by '
-        'a handwritten abbreviation, e.g. "br" or "hylla"), square root symbol should be replaced with '
-        '"V" in response'
+        ' (in the form of a square root symbol followed by digits and a hyphen and more digits, e.g. '
+        '"√" + "<digits>-<digits>", often preceded by a handwritten abbreviation, e.g. "br" or "hylla"), '
+        'or a square root symbol that should be replaced with "V" in response. If not found on the card, return null.'
     ))
     call_number: Optional[str] = Field(None, description=(
         ' (usually in the top right corner, first alphabetic part of classification_code, e.g. "QB ", '
@@ -91,10 +91,10 @@ class IpacCatalogCard(BaseModel):
     ))
     multipart_work_card: bool = Field(False, description=(
         ', 1 or 0, return 1 if the card is describing a multipart work, usually identified with "Bd" or '
-        'Band" or "bd." or "Bd" followed by numbers, eg "Bd 1-2" , otherwise return 0'
+        'Band" or "bd." or "Bd" followed by numbers, eg "Bd 1-2" when adjacent to the title (only), otherwise return 0'
     ))
     monograph_card: bool = Field(False, description=(
-        ', 1 or 0, return 1 if all the previous are 0 and the card has a title and author/editor, otherwise return 0. Return 0 if the card is a reference card, serial publication card, or multipart work card'
+        ', 1 or 0, return 1 if all the previous are 0 (multipart_work_card excluded, could be true in this case) and the card has a title and author/editor, otherwise return 0. Return 0 if the card is a reference card, serial publication card, or multipart work card'
     ))
     needs_review: bool = Field(False, description=(
         ' (true/false — set true if you are uncertain about any part of the transcription and/or overall '
