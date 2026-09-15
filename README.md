@@ -19,9 +19,10 @@ Start Ollama
 ```
 ollama serve 
 ```   
-Download the models to be used   
+Download the models to be used (selected, see below)   
 ```
-ollama pull qwen2.5vl:7b   
+ollama pull qwen2.5vl:7b  
+ollama pull richardyoung/olmocr2:7b-q8        
 ollama pull bge-m3      
 ```    
 Install required python packages    
@@ -52,7 +53,11 @@ Contain the pre-defined static `IpacCatalogCard` model, also including the *prom
 
 Reads a scanned IPAC library card (jpeg) and transforms the extracted content into the JSON model. To achieve the best results, this is done in two steps:    
 
-1. **`tesseract_ocr(image_path)`** - the TYPED text on the card is analyzed and extracted by a dedicated OCR engine, using [Tesseract](https://github.com/tesseract-ocr/tesseract).   
+1. OCR anchor pass(es) - a dedicated OCR transcription is produced ahead of the main VLM call and included in its prompt as an authoritative reference. Two independent, optional sources can be used, controlled via `.env`:
+   - **`tesseract_ocr(image_path)`** - the TYPED text on the card, extracted by [Tesseract](https://github.com/tesseract-ocr/tesseract). Enabled by default (`USE_TESSERACT=true`).
+   - **`vlm_ocr(image_data)`** - a vision-based OCR model (default [olmocr2:7b](https://ollama.com/richardyoung/olmocr2)) that transcribes both typed and handwritten text. Disabled by default (`USE_VLMOCR=false`); enable with `USE_VLMOCR=true` and optionally override the model with `VLMOCR_MODEL`. Could provide better results, but also makes the processing significantly slower.    
+
+   Both can be enabled together, either alone, or neither (falling back to the image alone).
 
 2. **`ollama_ocr(image_path)`** - the card is then analysed, using Ollama with a selected VLM model (currently *qwen2.5vl:7b*), using both the image and the previously extracted content together with a customized *prompt* (included in the JSON model).   
 It will attempt to extract the following fields and create a JSON record, used for matching in the next step:   

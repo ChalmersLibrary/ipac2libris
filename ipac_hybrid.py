@@ -11,6 +11,9 @@ from catalog_card import IpacCatalogCard, QUALITY_FIELDS, field_instructions
 load_dotenv()
 
 vlm_model = os.environ.get("VLM_MODEL", "qwen2.5vl:7b")
+use_tesseract = os.environ.get("USE_TESSERACT", "true").lower() == "true"
+use_vlmocr = os.environ.get("USE_VLMOCR", "false").lower() == "true"
+vlmocr_model = os.environ.get("VLMOCR_MODEL", "richardyoung/olmocr2:7b-q8")
 
 def tesseract_ocr(image_path):
     result = subprocess.run(
@@ -20,23 +23,62 @@ def tesseract_ocr(image_path):
     )
     return result.stdout.strip()
 
+def vlmocr_ocr(image_data):
+    response = ollama.chat(
+        model=vlmocr_model,
+        options={'num_ctx': 8192},
+        messages=[{
+            "role": "user",
+            "content": (
+                "Transcribe all text visible on this scanned document page, including both typed and "
+                "handwritten text, in natural reading order. Return plain text only, no explanation."
+            ),
+            "images": [image_data]
+        }]
+    )
+    return response["message"]["content"].strip()
+
 def ollama_ocr(image_path):
     with open(image_path, "rb") as f:
         image_data = base64.standard_b64encode(f.read()).decode("utf-8")
 
-    typed_text = tesseract_ocr(image_path)
+    typed_text = tesseract_ocr(image_path) if use_tesseract else None
+    vlmocr_text = vlmocr_ocr(image_data) if use_vlmocr else None
 
     content_fields = [name for name in IpacCatalogCard.model_fields if name not in QUALITY_FIELDS]
 
+    anchor_intro = ""
+    anchor_blocks = ""
+    using_clause = "the image"
+
+    if typed_text is not None:
+        anchor_intro += (
+            "A dedicated OCR engine already transcribed the TYPED text on this card. Treat this transcription as authoritative for typed characters (it does not make the language-model-style substitutions a vision model can make, e.g. reading a word as a different but similar-looking one). It may be missing or garbled where text is handwritten, stamped, faint, or where the OCR engine's layout detection failed — for those parts, and for anything the transcription does not cover, rely on the image directly.\n\n"
+        )
+        anchor_blocks += (
+            "--- OCR transcription (typed text only, may be incomplete) ---\n"
+            f"{typed_text}\n"
+            "--- end OCR transcription ---\n\n"
+        )
+        using_clause = "both the image and the OCR transcription above"
+
+    if vlmocr_text is not None:
+        anchor_intro += (
+            "A separate vision-based OCR model (VLMOCR) has also transcribed this card, covering both typed and handwritten text. Treat it as an additional reference alongside the image — it can still misread unclear handwriting, so verify against the image where it seems uncertain.\n\n"
+        )
+        anchor_blocks += (
+            "--- VLMOCR transcription (typed and handwritten text, may be incomplete) ---\n"
+            f"{vlmocr_text}\n"
+            "--- end VLMOCR transcription ---\n\n"
+        )
+        using_clause = (
+            "the image and the OCR transcription(s) above" if typed_text is not None
+            else "both the image and the VLMOCR transcription above"
+        )
+
     prompt = f"""This is a scanned type written library catalog card with handwritten notes.
 
-A dedicated OCR engine already transcribed the TYPED text on this card. Treat this transcription as authoritative for typed characters (it does not make the language-model-style substitutions a vision model can make, e.g. reading a word as a different but similar-looking one). It may be missing or garbled where text is handwritten, stamped, faint, or where the OCR engine's layout detection failed — for those parts, and for anything the transcription does not cover, rely on the image directly.
-
---- OCR transcription (typed text only, may be incomplete) ---
-{typed_text}
---- end OCR transcription ---
-
-Using both the image and the OCR transcription above, extract these fields if present:
+{anchor_intro}{anchor_blocks}Using {using_clause}, extract these fields if present:
 {field_instructions(content_fields)}
 Also include these quality/review fields:
 {field_instructions(QUALITY_FIELDS)}
