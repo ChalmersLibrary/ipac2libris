@@ -8,7 +8,8 @@ Proof of concept all-in-one app for extracting structured quality data from prev
 * [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed)   
 * VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b) and [bge-m3](https://huggingface.co/BAAI/bge-m3) (for vectorisation)      
 * [Tesseract OCR Engine](https://github.com/tesseract-ocr/tesseract)    
-* A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU  
+* A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU   
+* Access to a [LiteLLM API](https://docs.litellm.ai/docs/) (alternative to Ollama, see below) 
 
 ## Installation
 
@@ -79,7 +80,14 @@ It will attempt to extract the following fields and create a JSON record, used f
 - notes     
 - type of card [monograph, serial, systematic, reference]   
 
-It will also try and provide information on confidence and possible reasons for manual review.    
+It will also try and provide information on confidence and possible reasons for manual review.  
+
+### ipac_litellm.py   
+
+Alternative route to Ollama, using an external LiteLLM API service for OCS and data extraction. No Libris matching, only JSON output.    
+Add config parameters to *.env* and run as `python ipac_litellm.py <image path>`   
+
+Please note that each card will cost two API calls (VLMOCR plus extraction). If you'd rather have one call per card, set USE_VLMOCR=false; you might also switch Tesseract back on (USE_TESSERACT=true) in that case. That's worth comparing, since a large hosted model may not need the separate VLMOCR pass.    
 
 ### libris_match.py
 

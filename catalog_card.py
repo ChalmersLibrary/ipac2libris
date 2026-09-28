@@ -13,7 +13,8 @@ class IpacCatalogCard(BaseModel):
     ))
     editors: List[str] = Field(default_factory=list, description=(
         ' (usually preceded by "ed" or "ed." or "red." or "redaktör" or "editor") and in the form '
-        '"firstname lastname" (if possible to determine, otherwise return as is)'
+        '"firstname lastname" (if possible to determine, otherwise return as is) '
+        ' if authors are present, editors could be omitted in response'
     ))
     title: Optional[str] = Field(None, description=(
         ' - usually the line below authors, should never start with "=" (then it is a series title instead), '
@@ -81,9 +82,13 @@ class IpacCatalogCard(BaseModel):
         '(otherwise return 0)'
     ))
     reference_card: bool = Field(False, description=', 1 or 0, return 1 if reference has a value, otherwise return 0')
+    offprint_card: bool = Field(False, description=(
+            ', 1 or 0, return 1 if the card describes an offprint (source usually indicated by "Ur:" or "ur:" '
+            'followed by a source_publication), otherwise return 0'
+    ))
     article_reference_card: bool = Field(False, description=(
         ', 1 or 0, return 1 if the card is a reference to an article (usually indicated by "i:" or "in:" '
-        'or "ur:" followed by a journal name and sometimes a volume/issue/year), otherwise return 0'
+        'followed by a journal name and sometimes a volume/issue/year), otherwise return 0'
     ))
     serial_publication_card: bool = Field(False, description=(
         ', 1 or 0, usually indicated by year_of_publication being a range (e.g. "1950-") or multiple '
