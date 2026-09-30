@@ -1,13 +1,13 @@
+import argparse
 import csv
 import glob
 import json
 import os
 
-from ipac_hybrid import ollama_ocr, vlm_model
-from libris_match import match_card
+from dotenv import load_dotenv
 
-img_dir = os.environ.get("IMG_DIR", "img")
-out_dir = os.environ.get("OUT_DIR", "out")
+load_dotenv()
+
 results_tsv = os.environ.get("RESULTS_TSV", "libris_results.tsv")
 
 confidence_labels = {
@@ -37,7 +37,19 @@ def describe_match(match_result):
     return result_label, citation, libris_id, score, notes
 
 
-def process_images():
+def load_backend(backend):
+    if backend == "litellm":
+        from ipac_litellm import litellm_ocr, vlm_model
+        return litellm_ocr, vlm_model
+    from ipac_hybrid import ollama_ocr, vlm_model
+    return ollama_ocr, vlm_model
+
+
+def process_images(img_dir, out_dir, backend, libris_match):
+    ocr, vlm_model = load_backend(backend)
+    if libris_match:
+        from libris_match import match_card
+
     os.makedirs(out_dir, exist_ok=True)
     image_paths = sorted(glob.glob(os.path.join(img_dir, "*.jpeg")))
 
@@ -47,7 +59,7 @@ def process_images():
         print(f"Processing {image_path}...")
 
         try:
-            card = ollama_ocr(image_path)
+            card = ocr(image_path)
         except Exception as e:
             print(f"  OCR failed: {e}")
             rows.append((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR failed: {e}"))
@@ -64,6 +76,10 @@ def process_images():
 
         if card.get("error"):
             rows.append((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"OCR returned no parseable JSON: {card.get('raw', '')[:200]}"))
+            continue
+
+        if not libris_match:
+            rows.append((name, title, year, monograph_card, card_vlm, "Not matched", "", "", "", "Libris matching disabled"))
             continue
 
         try:
@@ -87,7 +103,21 @@ def write_tsv(rows):
         writer.writerows(rows)
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(description="OCR IPAC catalog cards and optionally match them against Libris.")
+    parser.add_argument("--libris_match", type=int, choices=[0, 1], default=0,
+                        help="1 = match each card against Libris, 0 = OCR only (default: 0)")
+    parser.add_argument("--img_dir", default=os.environ.get("IMG_DIR", "img"),
+                        help="Directory with the input card images (*.jpeg) (default: IMG_DIR from env, else img)")
+    parser.add_argument("--json_output", default="./output",
+                        help="Directory for the per-card JSON files (default: ./output)")
+    parser.add_argument("--backend", choices=["ollama", "litellm"], default="ollama",
+                        help="OCR/VLM backend (default: ollama)")
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
-    rows = process_images()
+    args = parse_args()
+    rows = process_images(args.img_dir, args.json_output, args.backend, args.libris_match)
     write_tsv(rows)
     print(f"\nWrote {len(rows)} rows to {results_tsv}")

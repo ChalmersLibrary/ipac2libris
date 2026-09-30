@@ -124,18 +124,27 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 
 * Libris Xsearch is not really built for broad, fuzzy searching - or performance - and should be replaced by a local vectorized copy of the whole Libris db (JSON-LD) when running this full scale. OCR and Libris matching should possible be run as two separate steps.      
 
-* The current VLM *qwen2.5vl:7b* is a lightweight model for executing this app and testing the workflow with decent performance on a local PC. When running this full scale, recommended VLM models would probably be *qwen3-vl:30b*, *qwen3-vl:32b* (more demanding) or *qwen3-vl:235b-a22b* (142 GB, best, but also require very large multi-GPU headroom).       
+* The current default VLM *qwen2.5vl:7b* is a lightweight model for executing this app and testing the workflow with decent performance on a local PC. When running this full scale, recommended VLM models would probably be *qwen3-vl:30b*, *qwen3.6-35B* (more demanding) or *qwen3-vl:235b-a22b* (142 GB, best, but also require very large multi-GPU headroom).       
 
 ## CLI usage (batch)  
 
-`python main.py`   
+`python main.py [--libris_match=0|1] [--img_dir=DIR] [--json_output=DIR] [--backend=ollama|litellm]`   
+
+* `--libris_match` — `1` matches each card against Libris, `0` runs OCR only (default: `0`)
+* `--img_dir` — directory with the input card images (`*.jpeg`) (default: `IMG_DIR` from *.env*, else `img`)
+* `--json_output` — directory for the per-card JSON files (default: `./output`)
+* `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `litellm` (*ipac_litellm.py*) (default: `ollama`)
+
+Example: `python main.py --libris_match=0 --img_dir=img_tmp --json_output=./output-260930 --backend=litellm`   
 
 Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for VLM and prompt testing:       
 
-`python ipac_hybris.py <image_path>`   
+`python ipac_hybrid.py <image_path>`  
+*or*   
+`python ipac_litellm.py <image_path>` 
     
 ## Output (file)    
 
 `libris_results.tsv`      
 
-The JSON records are stored in */out* and the Libris records are stored in a LanceDB in */libris_db*.
+The JSON records are stored in */output* (or the `--json_output` directory) and the Libris records are stored in a LanceDB in */libris_db*.

@@ -9,7 +9,7 @@ class IpacCatalogCard(BaseModel):
     authors: List[str] = Field(default_factory=list, description=(
         ' (surnames are often underlined and sometimes following the first name, "/" is often used '
         'to mark calling name, / should be removed in response), include commas and dots as is, '
-        'return multiple as a list'
+        'multiple authors are usually seaparated with "&" or "and" or "och", return multiple as a list'
     ))
     editors: List[str] = Field(default_factory=list, description=(
         ' (usually preceded by "ed" or "ed." or "red." or "redaktör" or "editor") and in the form '
@@ -50,21 +50,19 @@ class IpacCatalogCard(BaseModel):
     isbn: Optional[str] = None
     classification_code: Optional[str] = Field(None, description=(
         ' (usually in the top right corner, normally hand written, usually in the format letters and '
-        'numbers, i.e. "QC 21", sometimes preceeded by a handwritten abbreviation [e.g. "br] that should '
+        'numbers, i.e. "+QC 21", sometimes preceeded by a handwritten abbreviation [e.g. "br] that should '
         'not be included in response, sometimes preceded by "+" that should not be included in response)'
     ))
     shelf: Optional[str] = Field(None, description=(
-        ' (in the form of a square root symbol followed by digits and a hyphen and more digits, e.g. '
+        ' (often in the form of a square root symbol followed by digits and a hyphen and more digits, e.g. '
         '"√" + "<digits>-<digits>", often preceded by a handwritten abbreviation, e.g. "br" or "hylla"), '
-        'or a square root symbol that should be replaced with "V" in response. If not found on the card, return null.'
+        'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in tyhe lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
+        'This can also be follwed by square brackets, i.e. "[Stockholm]" that should be included in response. '
+        'If not found on the card, return null.'
     ))
     call_number: Optional[str] = Field(None, description=(
         ' (usually in the top right corner, first alphabetic part of classification_code, e.g. "QB ", '
         'if "Shelf" is present, call_number call_number can be excluded in response'
-    ))
-    main_heading: Optional[str] = Field(None, description=(
-        ' - usually in top left corner, often in the form of a single word or short sentence, usually '
-        'underlined with a dashed line, e.g. "Physics" (underlined with dashed line)'
     ))
     subject_headings: List[str] = Field(default_factory=list, description=' (as a list if there are multiple)')
     items: List[str] = Field(default_factory=list, description=(
