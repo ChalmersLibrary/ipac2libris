@@ -13,7 +13,7 @@ load_dotenv()
 
 litellm_base_url = os.environ.get("LITELLM_BASE_URL", "http://localhost:4000").rstrip("/")
 litellm_api_key = os.environ.get("LITELLM_API_KEY", "")
-litellm_timeout = float(os.environ.get("LITELLM_TIMEOUT", "300"))
+litellm_timeout = float(os.environ.get("LITELLM_TIMEOUT", "300"))  # seconds
 # json_schema (strict structure), json_object (any valid JSON) or none - depends on what the model behind the proxy supports
 litellm_response_format = os.environ.get("LITELLM_RESPONSE_FORMAT", "json_schema").lower()
 vlm_model = os.environ.get("LITELLM_VLM_MODEL", "gpt-4o")

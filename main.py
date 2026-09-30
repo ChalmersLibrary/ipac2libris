@@ -3,12 +3,17 @@ import csv
 import glob
 import json
 import os
+import time
 
+import requests
 from dotenv import load_dotenv
 
 load_dotenv()
 
 results_tsv = os.environ.get("RESULTS_TSV", "libris_results.tsv")
+# Pause the batch every BATCH_PAUSE_EVERY cards for BATCH_PAUSE_SECONDS, to not exhaust the API (0 disables)
+batch_pause_every = int(os.environ.get("BATCH_PAUSE_EVERY", "100"))
+batch_pause_seconds = float(os.environ.get("BATCH_PAUSE_SECONDS", "30"))
 
 confidence_labels = {
     "matched": "Matched",
@@ -54,12 +59,20 @@ def process_images(img_dir, out_dir, backend, libris_match):
     image_paths = sorted(glob.glob(os.path.join(img_dir, "*.jpeg")))
 
     rows = []
-    for image_path in image_paths:
+    for i, image_path in enumerate(image_paths):
+        if i > 0 and batch_pause_every > 0 and batch_pause_seconds > 0 and i % batch_pause_every == 0:
+            print(f"Processed {i} cards, pausing {batch_pause_seconds:g} seconds...")
+            time.sleep(batch_pause_seconds)
+
         name = os.path.splitext(os.path.basename(image_path))[0]
         print(f"Processing {image_path}...")
 
         try:
             card = ocr(image_path)
+        except requests.exceptions.Timeout as e:
+            print(f"  Timeout: no response from the LLM API within the time limit, skipping to next card ({e})")
+            rows.append((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR timed out: {e}"))
+            continue
         except Exception as e:
             print(f"  OCR failed: {e}")
             rows.append((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR failed: {e}"))

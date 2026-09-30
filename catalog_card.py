@@ -56,7 +56,7 @@ class IpacCatalogCard(BaseModel):
     shelf: Optional[str] = Field(None, description=(
         ' (often in the form of a square root symbol followed by digits and a hyphen and more digits, e.g. '
         '"√" + "<digits>-<digits>", often preceded by a handwritten abbreviation, e.g. "br" or "hylla"), '
-        'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in tyhe lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
+        'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
         'This can also be follwed by square brackets, i.e. "[Stockholm]" that should be included in response. '
         'If not found on the card, return null.'
     ))
@@ -71,12 +71,11 @@ class IpacCatalogCard(BaseModel):
         'that should be included in response, usually typed, remove any trailing dots "." from items in response)'
     ))
     reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:". Author name(s) or subject on top left is usually preceeded by "+")')
-    chans: List[str] = Field(default_factory=list, description=' (Only return a value if there is a typed note starting with (exact) "Chans: " and one or more numerical comma separated identifiers, usually in the bottom right corner. Only return the numeric id as list of string(s).)')
-    in_chans: bool = Field(False, description=' (true/false — set true if the card has a Chans field (and it has a value), otherwise false)')
     notes: Optional[str] = None
     bottom_note: Optional[str] = Field(None, description=' (bottom center, usually an acronym, e.g. ["vb" or "kh"])')
     systematic_card: bool = Field(False, description=(
-        ', 1 or 0, return 1 if the card only consists of a single call number and short description '
+        ', 1 or 0, return 1 if the card only consists of a single call number and description or keywords, and no title or author/editor etc., ' \
+        'usually in the top right corner, '
         '(otherwise return 0)'
     ))
     reference_card: bool = Field(False, description=', 1 or 0, return 1 if reference has a value, otherwise return 0')
