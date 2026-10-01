@@ -68,14 +68,13 @@ It will attempt to extract the following fields and create a JSON record, used f
 - location (place of publication)   
 - year (of publication)   
 - language (iso 632-2 code)   
-- publisher   
 - format   
 - edition   
 - extent   
 - series   
 - source (publication)   
 - classification code   
-- local shelf / call number   
+- local shelf   
 - item(s) information  
 - notes     
 - type of card [monograph, serial, systematic, reference]   
@@ -128,14 +127,15 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 
 ## CLI usage (batch)  
 
-`python main.py [--libris_match=0|1] [--img_dir=DIR] [--json_output=DIR] [--backend=ollama|litellm]`   
+`python main.py [--libris_match=0|1] [--img_dir=DIR] [--json_output=DIR] [--csv=FILE] [--backend=ollama|litellm]`   
 
 * `--libris_match` — `1` matches each card against Libris, `0` runs OCR only (default: `0`)
 * `--img_dir` — directory with the input card images (`*.jpeg`) (default: `IMG_DIR` from *.env*, else `img`)
 * `--json_output` — directory for the per-card JSON files (default: `./output`)
+* `--csv` — also write selected card fields (id, authors, editors, title, place_of_publication, year, edition, source, series, shelf, the card type flags as 0/1, confidence, review_reasons) to this CSV file (default: no CSV)
 * `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `litellm` (*ipac_litellm.py*) (default: `ollama`)
 
-Example: `python main.py --libris_match=0 --img_dir=img_tmp --json_output=./output-260930 --backend=litellm`   
+Example: `python main.py --libris_match=0 --img_dir=img_tmp --json_output=./output-260930 --csv=./output.csv --backend=litellm`   
 
 Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for VLM and prompt testing:       
 
@@ -147,4 +147,4 @@ Single cards (images) can also be OCR'd and analyzed with JSON output written to
 
 `libris_results.tsv`      
 
-The JSON records are stored in */output* (or the `--json_output` directory) and the Libris records are stored in a LanceDB in */libris_db*.
+The TSV (and the optional `--csv` file) is created at the start of the run and gets a row as soon as each card is processed, so it can be followed during a batch and an interrupted run keeps the rows done so far. The JSON records are stored in */output* (or the `--json_output` directory) and the Libris records are stored in a LanceDB in */libris_db*.

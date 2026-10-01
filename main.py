@@ -21,6 +21,40 @@ confidence_labels = {
     "no_match": "No match",
 }
 
+# (CSV column, card JSON field) in output order; the id column is the image name
+csv_fields = [
+    ("authors", "authors"),
+    ("editors", "editors"),
+    ("title", "title"),
+    ("place_of_publication", "place_of_publication"),
+    ("year", "year_of_publication"),
+    ("edition", "edition"),
+    ("source", "source_publication"),
+    ("series", "series"),
+    ("shelf", "shelf"),
+    ("monograph", "monograph_card"),
+    ("systematic", "systematic_card"),
+    ("reference", "reference_card"),
+    ("article_reference", "article_reference_card"),
+    ("offprint", "offprint_card"),
+    ("serial_publication", "serial_publication_card"),
+    ("multipart_work", "multipart_work_card"),
+    ("confidence", "confidence"),
+    ("review_reasons", "review_reasons"),
+]
+
+def csv_value(value):
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, list):
+        return "; ".join(str(v) for v in value if v not in (None, ""))
+    if isinstance(value, str) and value.lower() in ("true", "false"):
+        return int(value.lower() == "true")
+    return value
+
+
 def describe_match(match_result):
     confidence = match_result.get("confidence", "no_match")
     result_label = confidence_labels.get(confidence, confidence)
@@ -50,7 +84,44 @@ def load_backend(backend):
     return ollama_ocr, vlm_model
 
 
-def process_images(img_dir, out_dir, backend, libris_match):
+class LiveWriter:
+    """CSV/TSV file that gets its header at creation and is flushed after every row,
+    so the file can be followed during a batch and survives an interrupted run."""
+
+    def __init__(self, path, header, delimiter=",", encoding="utf-8"):
+        file_dir = os.path.dirname(path)
+        if file_dir:
+            os.makedirs(file_dir, exist_ok=True)
+        self.path = path
+        self.count = 0
+        self.file = open(path, "w", encoding=encoding, newline="")
+        self.writer = csv.writer(self.file, delimiter=delimiter)
+        self.writer.writerow(header)
+        self.file.flush()
+
+    def writerow(self, row):
+        self.writer.writerow(row)
+        self.file.flush()
+        self.count += 1
+
+    def close(self):
+        self.file.close()
+
+
+def open_tsv():
+    return LiveWriter(results_tsv, ["ipac_ID", "ipac_title", "ipac_year", "monograph_card", "vlm", "match_result", "libris_citation", "libris_ID", "score", "notes"], delimiter="\t")
+
+
+def open_csv(csv_path):
+    # utf-8-sig adds a BOM so Excel detects the encoding (å, ä, ö, ü etc.)
+    return LiveWriter(csv_path, ["id"] + [column for column, _ in csv_fields], encoding="utf-8-sig")
+
+
+def csv_row(name, card):
+    return [name] + [csv_value(card.get(field)) for _, field in csv_fields]
+
+
+def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None):
     ocr, vlm_model = load_backend(backend)
     if libris_match:
         from libris_match import match_card
@@ -58,7 +129,6 @@ def process_images(img_dir, out_dir, backend, libris_match):
     os.makedirs(out_dir, exist_ok=True)
     image_paths = sorted(glob.glob(os.path.join(img_dir, "*.jpeg")))
 
-    rows = []
     for i, image_path in enumerate(image_paths):
         if i > 0 and batch_pause_every > 0 and batch_pause_seconds > 0 and i % batch_pause_every == 0:
             print(f"Processed {i} cards, pausing {batch_pause_seconds:g} seconds...")
@@ -71,11 +141,11 @@ def process_images(img_dir, out_dir, backend, libris_match):
             card = ocr(image_path)
         except requests.exceptions.Timeout as e:
             print(f"  Timeout: no response from the LLM API within the time limit, skipping to next card ({e})")
-            rows.append((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR timed out: {e}"))
+            tsv.writerow((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR timed out: {e}"))
             continue
         except Exception as e:
             print(f"  OCR failed: {e}")
-            rows.append((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR failed: {e}"))
+            tsv.writerow((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR failed: {e}"))
             continue
 
         out_path = os.path.join(out_dir, f"{name}.json")
@@ -88,32 +158,26 @@ def process_images(img_dir, out_dir, backend, libris_match):
         card_vlm = card.get("vlm", vlm_model)
 
         if card.get("error"):
-            rows.append((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"OCR returned no parseable JSON: {card.get('raw', '')[:200]}"))
+            tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"OCR returned no parseable JSON: {card.get('raw', '')[:200]}"))
             continue
 
+        if card_csv:
+            card_csv.writerow(csv_row(name, card))
+
         if not libris_match:
-            rows.append((name, title, year, monograph_card, card_vlm, "Not matched", "", "", "", "Libris matching disabled"))
+            tsv.writerow((name, title, year, monograph_card, card_vlm, "Not matched", "", "", "", "Libris matching disabled"))
             continue
 
         try:
             match_result = match_card(card)
         except Exception as e:
             print(f"  Libris match failed: {e}")
-            rows.append((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"Libris match failed: {e}"))
+            tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"Libris match failed: {e}"))
             continue
 
         result_label, citation, libris_id, score, notes = describe_match(match_result)
         print(f"  {result_label}: {citation}")
-        rows.append((name, title, year, monograph_card, card_vlm, result_label, citation, libris_id, score, notes))
-
-    return rows
-
-
-def write_tsv(rows):
-    with open(results_tsv, "w", encoding="utf-8", newline="") as f:
-        writer = csv.writer(f, delimiter="\t")
-        writer.writerow(["ipac_ID", "ipac_title", "ipac_year", "monograph_card", "vlm", "match_result", "libris_citation", "libris_ID", "score", "notes"])
-        writer.writerows(rows)
+        tsv.writerow((name, title, year, monograph_card, card_vlm, result_label, citation, libris_id, score, notes))
 
 
 def parse_args():
@@ -124,6 +188,8 @@ def parse_args():
                         help="Directory with the input card images (*.jpeg) (default: IMG_DIR from env, else img)")
     parser.add_argument("--json_output", default="./output",
                         help="Directory for the per-card JSON files (default: ./output)")
+    parser.add_argument("--csv",
+                        help="Write selected card fields to this CSV file (default: no CSV)")
     parser.add_argument("--backend", choices=["ollama", "litellm"], default="ollama",
                         help="OCR/VLM backend (default: ollama)")
     return parser.parse_args()
@@ -131,6 +197,13 @@ def parse_args():
 
 if __name__ == "__main__":
     args = parse_args()
-    rows = process_images(args.img_dir, args.json_output, args.backend, args.libris_match)
-    write_tsv(rows)
-    print(f"\nWrote {len(rows)} rows to {results_tsv}")
+    tsv = open_tsv()
+    card_csv = open_csv(args.csv) if args.csv else None
+    try:
+        process_images(args.img_dir, args.json_output, args.backend, args.libris_match, tsv, card_csv)
+    finally:
+        tsv.close()
+        print(f"\nWrote {tsv.count} rows to {tsv.path}")
+        if card_csv:
+            card_csv.close()
+            print(f"Wrote {card_csv.count} rows to {card_csv.path}")

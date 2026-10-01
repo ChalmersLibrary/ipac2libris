@@ -11,6 +11,8 @@ from catalog_card import IpacCatalogCard, QUALITY_FIELDS, field_instructions
 load_dotenv()
 
 vlm_model = os.environ.get("VLM_MODEL", "qwen2.5vl:7b")
+# 0 = deterministic output, so runs are repeatable and prompt changes can be compared
+vlm_temperature = float(os.environ.get("VLM_TEMPERATURE", "0"))
 use_tesseract = os.environ.get("USE_TESSERACT", "true").lower() == "true"
 use_vlmocr = os.environ.get("USE_VLMOCR", "false").lower() == "true"
 vlmocr_model = os.environ.get("VLMOCR_MODEL", "richardyoung/olmocr2:7b-q8")
@@ -26,7 +28,7 @@ def tesseract_ocr(image_path):
 def vlmocr_ocr(image_data):
     response = ollama.chat(
         model=vlmocr_model,
-        options={'num_ctx': 8192},
+        options={'num_ctx': 8192, 'temperature': vlm_temperature},
         messages=[{
             "role": "user",
             "content": (
@@ -89,7 +91,8 @@ Return as JSON only, no explanation."""
         model=vlm_model,
         format=IpacCatalogCard.model_json_schema(),
         options={
-                'num_ctx': 16384  # default is 4096, increase if needed for larger context
+                'num_ctx': 16384,  # default is 4096, increase if needed for larger context
+                'temperature': vlm_temperature
                 },
         messages=[{
             "role": "user",

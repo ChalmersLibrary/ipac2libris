@@ -13,12 +13,14 @@ load_dotenv()
 
 litellm_base_url = os.environ.get("LITELLM_BASE_URL", "http://localhost:4000").rstrip("/")
 litellm_api_key = os.environ.get("LITELLM_API_KEY", "")
-litellm_timeout = float(os.environ.get("LITELLM_TIMEOUT", "300"))  # seconds
+litellm_timeout = float(os.environ.get("LITELLM_TIMEOUT", "60"))  # seconds
 # json_schema (strict structure), json_object (any valid JSON) or none - depends on what the model behind the proxy supports
 litellm_response_format = os.environ.get("LITELLM_RESPONSE_FORMAT", "json_schema").lower()
 vlm_model = os.environ.get("LITELLM_VLM_MODEL", "gpt-4o")
 # Qwen3.x on vLLM thinks by default, which makes card extraction far slower (minutes instead of seconds)
 litellm_enable_thinking = os.environ.get("LITELLM_ENABLE_THINKING", "false").lower() == "true"
+# 0 = deterministic output, so runs are repeatable and prompt changes can be compared
+litellm_temperature = float(os.environ.get("LITELLM_TEMPERATURE", "0"))
 use_tesseract = os.environ.get("USE_TESSERACT", "true").lower() == "true"
 use_vlmocr = os.environ.get("USE_VLMOCR", "false").lower() == "true"
 vlmocr_model = os.environ.get("LITELLM_VLMOCR_MODEL", vlm_model)
@@ -41,6 +43,7 @@ def chat_completion(model, prompt, image_url, response_format=None):
                 {"type": "image_url", "image_url": {"url": image_url}},
             ]
         }],
+        "temperature": litellm_temperature,
         "chat_template_kwargs": {"enable_thinking": litellm_enable_thinking}
     }
     if response_format:

@@ -27,7 +27,6 @@ class IpacCatalogCard(BaseModel):
     place_of_publication: Optional[str] = Field(None, description=(
         ', sometimes handwritten within square brackets, e.g. "[Stockholm]" or "[Uppsala]" '
     ))
-    publisher: Optional[str] = None
     year_of_publication: Optional[str] = Field(None, description=(
         ' - if possible, return as a 4-digit year (string), otherwise return as is (e.g. "1950-")'
     ))
@@ -41,6 +40,26 @@ class IpacCatalogCard(BaseModel):
         ' - Example of formats are ["Br.", "Br", "(Br)", "(Br.)", "4:o", "8:o", "12:o", "Fol"], '
         'sometimes handwritten'
     ))
+    shelf: Optional[str] = Field(None, description=(
+        ' (often in the form of a square root symbol followed by digits and a hyphen and more digits, e.g. '
+        '"√" + "<digits>-<digits>", often preceded by a handwritten abbreviation, e.g. "br" or "hylla"), '
+        'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
+        'This can also be follwed by square brackets, i.e. "[Stockholm]" that should be included in response. '
+        'Can also be a code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
+        'If not found on the card, return null.'
+    ))
+    classification_code: Optional[str] = Field(None, description=(
+        ' (only in the top right corner, never the heading, normally hand written, usually in the format letters and '
+        'numbers, i.e. "+QC 21", almost always preceded by "+" that should not be included in response, '
+        'sometimes preceeded by a handwritten abbreviation [e.g. "br] that should not be included in response; '
+        'a code in the top right corner without a leading "+" is shelf, not classification_code)'
+    ))
+    items: List[str] = Field(default_factory=list, description=(
+        ' (repeatable, usually located in the bottom left corner or centered, normally notated accession '
+        'numbers [short year + number, e.g. "53.123"]), sometimes preceded by an abbreviation, e.g. "Sv.", '
+        'that should be included in response, usually typed, remove any trailing dots "." from items in response, '
+        'only accession numbers containing digits, never the bottom_note acronym [e.g. "IJ" or "kh"])'
+    ))
     source_publication: Optional[str] = Field(None, description=' (usually preceded by "in:" or "i:" or "ur:")')
     series: Optional[str] = Field(None, description=(
         ' - often preceded by "=" or "serie" (should not be included in response), can be enclosed in '
@@ -48,28 +67,7 @@ class IpacCatalogCard(BaseModel):
         'full string after "=" or "serie" in response (can include multiple ".")'
     ))
     isbn: Optional[str] = None
-    classification_code: Optional[str] = Field(None, description=(
-        ' (usually in the top right corner, normally hand written, usually in the format letters and '
-        'numbers, i.e. "+QC 21", sometimes preceeded by a handwritten abbreviation [e.g. "br] that should '
-        'not be included in response, sometimes preceded by "+" that should not be included in response)'
-    ))
-    shelf: Optional[str] = Field(None, description=(
-        ' (often in the form of a square root symbol followed by digits and a hyphen and more digits, e.g. '
-        '"√" + "<digits>-<digits>", often preceded by a handwritten abbreviation, e.g. "br" or "hylla"), '
-        'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
-        'This can also be follwed by square brackets, i.e. "[Stockholm]" that should be included in response. '
-        'If not found on the card, return null.'
-    ))
-    call_number: Optional[str] = Field(None, description=(
-        ' (usually in the top right corner, first alphabetic part of classification_code, e.g. "QB ", '
-        'if "Shelf" is present, call_number call_number can be excluded in response'
-    ))
     subject_headings: List[str] = Field(default_factory=list, description=' (as a list if there are multiple)')
-    items: List[str] = Field(default_factory=list, description=(
-        ' (repeatable, usually located in the bottom left corner or centered, normally notated accession '
-        'numbers [short year + number, e.g. "53.123"]), sometimes preceded by an abbreviation, e.g. "Sv.", '
-        'that should be included in response, usually typed, remove any trailing dots "." from items in response)'
-    ))
     reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:". Author name(s) or subject on top left is usually preceeded by "+")')
     notes: Optional[str] = None
     bottom_note: Optional[str] = Field(None, description=' (bottom center, usually an acronym, e.g. ["vb" or "kh"])')
@@ -93,7 +91,9 @@ class IpacCatalogCard(BaseModel):
     ))
     multipart_work_card: bool = Field(False, description=(
         ', 1 or 0, return 1 if the card is describing a multipart work, usually identified with "Bd" or '
-        'Band" or "bd." or "Bd" followed by numbers, eg "Bd 1-2" when adjacent to the title (only), otherwise return 0'
+        'Band" or "bd." or "Bd" followed by numbers, eg "Bd 1-2" when adjacent to the title (only), '
+        'Often the card will have multiple parts listed on separate lines, i.e. "1 (1926)", "2 (1930)", "3 (abcd)" etc. and also multiple items,'
+        'otherwise return 0'
     ))
     monograph_card: bool = Field(False, description=(
         ', 1 or 0, return 1 if all the previous are 0 (multipart_work_card excluded, could be true in this case) and the card has a title and author/editor, otherwise return 0. Return 0 if the card is a reference card, serial publication card, or multipart work card'
