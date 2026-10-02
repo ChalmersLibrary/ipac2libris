@@ -46,7 +46,7 @@ class IpacCatalogCard(BaseModel):
         'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
         'This can also be follwed by square brackets, i.e. "[Stockholm]" that should be included in response. '
         'Can also be a code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
-        'If not found on the card, return null.'
+        'If shelf not found, return classification_code as shelf if present. If shelf or classification_code not found on the card, return null.'
     ))
     classification_code: Optional[str] = Field(None, description=(
         ' (only in the top right corner, never the heading, normally hand written, usually in the format letters and '
