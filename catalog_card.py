@@ -72,31 +72,31 @@ class IpacCatalogCard(BaseModel):
     notes: Optional[str] = None
     bottom_note: Optional[str] = Field(None, description=' (bottom center, usually an acronym, e.g. ["vb" or "kh"])')
     systematic_card: bool = Field(False, description=(
-        ', 1 or 0, return 1 if the card only consists of a single call number and description or keywords, and no title or author/editor etc., ' \
+        ', true or false, return true if the card only consists of a single call number and description or keywords, and no title or author/editor etc., ' \
         'usually in the top right corner, '
-        '(otherwise return 0)'
+        '(otherwise return false)'
     ))
-    reference_card: bool = Field(False, description=', 1 or 0, return 1 if reference has a value, otherwise return 0')
+    reference_card: bool = Field(False, description=', true or false, return true if reference has a value, otherwise return false')
     offprint_card: bool = Field(False, description=(
-            ', 1 or 0, return 1 if the card describes an offprint (source usually indicated by "Ur:" or "ur:" '
-            'followed by a source_publication), otherwise return 0'
+            ', true or false, return true if the card describes an offprint (source usually indicated by "Ur:" or "ur:" '
+            'followed by a source_publication), otherwise return false'
     ))
     article_reference_card: bool = Field(False, description=(
-        ', 1 or 0, return 1 if the card is a reference to an article (usually indicated by "i:" or "in:" '
-        'followed by a journal name and sometimes a volume/issue/year), otherwise return 0'
+        ', true or false, return true if the card is a reference to an article (usually indicated by "i:" or "in:" '
+        'followed by a journal name and sometimes a volume/issue/year), otherwise return false'
     ))
     serial_publication_card: bool = Field(False, description=(
-        ', 1 or 0, usually indicated by year_of_publication being a range (e.g. "1950-") or multiple '
+        ', true or false, usually indicated by year_of_publication being a range (e.g. "1950-") or multiple '
         'years (e.g. "1990, 1992, 1995"), often has information about volume ("vol." or "Vol.")'
     ))
     multipart_work_card: bool = Field(False, description=(
-        ', 1 or 0, return 1 if the card is describing a multipart work, usually identified with "Bd" or '
+        ', true or false, return true if the card is describing a multipart work, usually identified with "Bd" or '
         'Band" or "bd." or "Bd" followed by numbers, eg "Bd 1-2" when adjacent to the title (only), '
         'Often the card will have multiple parts listed on separate lines, i.e. "1 (1926)", "2 (1930)", "3 (abcd)" etc. and also multiple items,'
-        'otherwise return 0'
+        'otherwise return false'
     ))
     monograph_card: bool = Field(False, description=(
-        ', 1 or 0, return 1 if all the previous are 0 (multipart_work_card excluded, could be true in this case) and the card has a title and author/editor, otherwise return 0. Return 0 if the card is a reference card, serial publication card, or multipart work card'
+        ', true or false, return true if all the previous are false (multipart_work_card excluded, could be true in this case) and the card has a title and author/editor, otherwise return false. Return 0 if the card is a reference card, serial publication card, or multipart work card'
     ))
     needs_review: bool = Field(False, description=(
         ' (true/false — set true if you are uncertain about any part of the transcription and/or overall '

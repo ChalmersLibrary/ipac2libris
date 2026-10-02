@@ -21,6 +21,9 @@ vlm_model = os.environ.get("LITELLM_VLM_MODEL", "gpt-4o")
 litellm_enable_thinking = os.environ.get("LITELLM_ENABLE_THINKING", "false").lower() == "true"
 # 0 = deterministic output, so runs are repeatable and prompt changes can be compared
 litellm_temperature = float(os.environ.get("LITELLM_TEMPERATURE", "0"))
+# Cap on answer length; a normal card needs ~500 tokens. With json_schema the model occasionally gets stuck
+# emitting whitespace forever, the cap stops that and the request is retried once (0 = no cap)
+litellm_max_tokens = int(os.environ.get("LITELLM_MAX_TOKENS", "2000"))
 use_tesseract = os.environ.get("USE_TESSERACT", "true").lower() == "true"
 use_vlmocr = os.environ.get("USE_VLMOCR", "false").lower() == "true"
 vlmocr_model = os.environ.get("LITELLM_VLMOCR_MODEL", vlm_model)
@@ -48,19 +51,26 @@ def chat_completion(model, prompt, image_url, response_format=None):
     }
     if response_format:
         payload["response_format"] = response_format
+    if litellm_max_tokens > 0:
+        payload["max_tokens"] = litellm_max_tokens
 
     headers = {"Content-Type": "application/json"}
     if litellm_api_key:
         headers["Authorization"] = f"Bearer {litellm_api_key}"
 
-    response = requests.post(
-        f"{litellm_base_url}/v1/chat/completions",
-        headers=headers,
-        json=payload,
-        timeout=litellm_timeout
-    )
-    response.raise_for_status()
-    return (response.json()["choices"][0]["message"]["content"] or "").strip()
+    for attempt in (1, 2):
+        response = requests.post(
+            f"{litellm_base_url}/v1/chat/completions",
+            headers=headers,
+            json=payload,
+            timeout=litellm_timeout
+        )
+        response.raise_for_status()
+        choice = response.json()["choices"][0]
+        if choice.get("finish_reason") != "length" or attempt == 2:
+            break
+        print(f"  Response cut off at max {litellm_max_tokens} tokens (runaway output), retrying once...")
+    return (choice["message"]["content"] or "").strip()
 
 def vlmocr_ocr(image_url):
     return chat_completion(
