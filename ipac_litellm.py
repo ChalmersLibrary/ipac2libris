@@ -30,14 +30,17 @@ use_vlmocr = os.environ.get("USE_VLMOCR", "false").lower() == "true"
 vlmocr_model = os.environ.get("LITELLM_VLMOCR_MODEL", vlm_model)
 
 def find_tesseract():
-    # TESSERACT_CMD overrides; otherwise PATH, then the default Windows install dir (the installer doesn't add it to PATH)
+    # TESSERACT_CMD overrides; otherwise PATH, then the default Windows install dirs (the installer doesn't add it to PATH):
+    # Program Files for "install for all users", %LOCALAPPDATA%\Programs for "install just for me"
     candidates = [os.environ.get("TESSERACT_CMD"), shutil.which("tesseract"),
-                  os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Tesseract-OCR", "tesseract.exe")]
+                  os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Tesseract-OCR", "tesseract.exe"),
+                  os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Tesseract-OCR", "tesseract.exe")]
     for cmd in candidates:
         if cmd and os.path.isfile(cmd):
             return cmd
+    tried = "\n  ".join(repr(c) for c in candidates if c)
     sys.exit("Tesseract not found. Install it, add it to PATH or set TESSERACT_CMD in .env "
-             "(or set USE_TESSERACT=false)")
+             f"(or set USE_TESSERACT=false). Tried:\n  {tried}")
 
 def tesseract_ocr(image_path):
     # Tesseract outputs UTF-8; without an explicit encoding Windows decodes it as cp1252 and garbles å/ä/ö
