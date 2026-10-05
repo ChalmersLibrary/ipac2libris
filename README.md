@@ -33,6 +33,8 @@ pip install ollama dotenv lancedb pyarrow rapidfuzz typing pydantic
 Install Tesseract OCR Engine       
 [download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
 
+The Swedish language data (`swe`) is required; check with `tesseract --list-langs`. On Windows, use the [UB Mannheim installer](https://github.com/UB-Mannheim/tesseract/wiki) and tick Swedish under additional language data. The installer doesn't add Tesseract to PATH: the default install folder (`C:\Program Files\Tesseract-OCR`) is found automatically, otherwise set `TESSERACT_CMD` in *.env* to the full path of `tesseract.exe`.    
+
 Test
 ``` 
 ollama run qwen2.5vl:7b "Please print Hello world! to the screen"

@@ -1,4 +1,5 @@
 import os
+import shutil
 import base64
 import json
 import mimetypes
@@ -28,12 +29,27 @@ use_tesseract = os.environ.get("USE_TESSERACT", "true").lower() == "true"
 use_vlmocr = os.environ.get("USE_VLMOCR", "false").lower() == "true"
 vlmocr_model = os.environ.get("LITELLM_VLMOCR_MODEL", vlm_model)
 
+def find_tesseract():
+    # TESSERACT_CMD overrides; otherwise PATH, then the default Windows install dir (the installer doesn't add it to PATH)
+    candidates = [os.environ.get("TESSERACT_CMD"), shutil.which("tesseract"),
+                  os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Tesseract-OCR", "tesseract.exe")]
+    for cmd in candidates:
+        if cmd and os.path.isfile(cmd):
+            return cmd
+    sys.exit("Tesseract not found. Install it, add it to PATH or set TESSERACT_CMD in .env "
+             "(or set USE_TESSERACT=false)")
+
 def tesseract_ocr(image_path):
-    result = subprocess.run(
-        ["tesseract", image_path, "-", "-l", "swe", "--psm", "6",
-         "-c", "load_system_dawg=0", "-c", "load_freq_dawg=0"],
-        capture_output=True, text=True, check=True
-    )
+    # Tesseract outputs UTF-8; without an explicit encoding Windows decodes it as cp1252 and garbles å/ä/ö
+    try:
+        result = subprocess.run(
+            [find_tesseract(), image_path, "-", "-l", "swe", "--psm", "6",
+             "-c", "load_system_dawg=0", "-c", "load_freq_dawg=0"],
+            capture_output=True, text=True, encoding="utf-8", check=True
+        )
+    except subprocess.CalledProcessError as e:
+        # e.g. Swedish language data (swe.traineddata) not installed
+        raise RuntimeError(f"Tesseract failed: {e.stderr.strip()}") from e
     return result.stdout.strip()
 
 def chat_completion(model, prompt, image_url, response_format=None):

@@ -1,6 +1,8 @@
 VLM_MODEL=qwen2.5vl:7b
 VLM_TEMPERATURE=0
 USE_TESSERACT=true
+# full path to tesseract(.exe) if it is not on PATH, e.g. C:\Program Files\Tesseract-OCR\tesseract.exe
+#TESSERACT_CMD=
 USE_VLMOCR=false
 VLMOCR_MODEL=richardyoung/olmocr2:7b-q8
 EMBED_MODEL=bge-m3
