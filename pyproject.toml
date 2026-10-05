@@ -1,0 +1,21 @@
+[project]
+name = "ipac2libris"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Leon Boschman", email = "leon.boschman@chalmers.se" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "dotenv>=0.9.9",
+    "duckdb>=1.5.6",
+    "loguru>=0.7.3",
+    "ollama>=0.6.3",
+]
+[project.scripts]
+ipac2libris = "ipac2libris:main"
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"
