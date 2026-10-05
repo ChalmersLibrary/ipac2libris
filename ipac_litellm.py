@@ -31,10 +31,12 @@ vlmocr_model = os.environ.get("LITELLM_VLMOCR_MODEL", vlm_model)
 
 def find_tesseract():
     # TESSERACT_CMD overrides; otherwise PATH, then the default Windows install dirs (the installer doesn't add it to PATH):
-    # Program Files for "install for all users", %LOCALAPPDATA%\Programs for "install just for me"
+    # Program Files for "install for all users", %LOCALAPPDATA% (with or without Programs) for "install just for me"
+    local_app_data = os.environ.get("LOCALAPPDATA", "")
     candidates = [os.environ.get("TESSERACT_CMD"), shutil.which("tesseract"),
                   os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Tesseract-OCR", "tesseract.exe"),
-                  os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Tesseract-OCR", "tesseract.exe")]
+                  os.path.join(local_app_data, "Tesseract-OCR", "tesseract.exe") if local_app_data else None,
+                  os.path.join(local_app_data, "Programs", "Tesseract-OCR", "tesseract.exe") if local_app_data else None]
     for cmd in candidates:
         if cmd and os.path.isfile(cmd):
             return cmd
