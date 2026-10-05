@@ -47,11 +47,10 @@ def get_image_id(filename: str, database: Path) -> int:
             image_id, _ = db.execute(query=query_string).fetchone()
             return image_id
 
-
         # Image exists several times in DB
-    else:
-        logger.error(f"Image {filename} has multiple copies in database")
-        raise SystemExit
+        else:
+            logger.error(f"Image {filename} has multiple copies in database")
+            raise SystemExit
 
 
 def main(filename: Path, database: Path):
@@ -61,10 +60,10 @@ def main(filename: Path, database: Path):
     image_id = get_image_id(filename=filename, database=database)
     with duckdb.connect(database) as db:
         db.execute(
-            f"INSERT INTO ocr_texts(image_id, ocr_model, ocr_text) VALUES"
-            f"({image_id}, 'tesseract', '{tesseract_text}'), "
-            f"({image_id}, 'vlm', '{vlm_text}');"
-        )
+                f"INSERT INTO ocr_texts(image_id, ocr_model, ocr_text) VALUES"
+                f"({image_id}, 'tesseract', '{tesseract_text}'), "
+                f"({image_id}, 'vlm', '{vlm_text}');"
+                )
 
 
 
