@@ -1,8 +1,13 @@
+import io
+import multiprocessing
+import zipfile
 from pathlib import Path
 from argparse import ArgumentParser
 
 import duckdb
+import pytesseract
 from loguru import logger
+from PIL import Image
 
 from ipac_hybrid import tesseract_ocr, vlmocr_ocr
 
@@ -55,22 +60,63 @@ def get_image_id(filename: Path, database: Path) -> int:
             raise SystemExit
 
 
-def main(filename: Path, database: Path):
+def get_image_files(zip_archive: Path):
+    images = []
+    with zipfile.ZipFile(zip_archive, "r") as zf:
+        member_names = zf.namelist()
+        for mname in member_names:
+            with zf.open(mname) as mfile:
+                image = Image.open(io.BytesIO(mfile.read())).copy()
+            images.append((mname, image))
+    return images
+
+
+def parse_tesseract(filename: str, image: Image.Image):
+    text = pytesseract.image_to_string(image)
+
+    output = {"filename": filename, "ocr_model": "tesseract", "ocr_text": text}
+    return output
+
+
+def main(zip_archive: Path, database: Path, n_proc: int = 16):
     initiate_db(database)
-    tesseract_text = tesseract_ocr(filename)
-    vlm_text = vlmocr_ocr(filename)
-    image_id = get_image_id(filename=filename, database=database)
+    images = get_image_files(zip_archive=zip_archive)
+
+    with multiprocessing.Pool(processes=n_proc) as pool:
+        results = pool.starmap(parse_tesseract, images)
+
+    prepped_results = [
+        [
+            get_image_id(item["filename"], database=database),
+            item["ocr_model"],
+            item["ocr_text"],
+        ]
+        for item in results
+    ]
+
     with duckdb.connect(database) as db:
-        db.execute(
-            f"INSERT INTO ocr_texts(image_id, ocr_model, ocr_text) VALUES"
-            f"({image_id}, 'tesseract', '{tesseract_text}'), "
-            f"({image_id}, 'vlm', '{vlm_text}');"
+        db.executemany(
+            "INSERT INTO ocr_texts(image_id, ocr_model, ocr_text) VALUES (?, ?, ?)",
+            prepped_results,
         )
 
 
 if __name__ == "__main__":
     parser = ArgumentParser(prog="libarary_cards_ocr")
-    parser.add_argument("-f", "--filename", type=Path, required=True)
-    parser.add_argument("-d", "--database", type=Path, required=True)
+    parser.add_argument(
+        "-z",
+        "--zipfile",
+        type=Path,
+        required=True,
+        help="zipfile with images in JPEG format",
+    )
+    parser.add_argument(
+        "-d",
+        "--database",
+        type=Path,
+        required=True,
+        help="output database file (DuckDB)",
+    )
 
     args = parser.parse_args()
+    main(zip_archive=args.zipfile, database=args.database)
