@@ -11,7 +11,7 @@ CREATE SEQUENCE IF NOT EXISTS image_id_seq START 1;
 
 CREATE TABLE IF NOT EXISTS imagefiles (
     id INTEGER PRIMARY KEY DEFAULT nextval('image_id_seq'),
-    filename VARCHAR DISTINCT NOT NULL
+    filename VARCHAR UNIQUE NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS ocr_texts (
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS ocr_texts (
     ocr_model VARCHAR,
     ocr_text VARCHAR,
     parse_timestamp TIMESTAMPTZ DEFAULT now(),
-    FOREIGN KEY image_id REFERENCES imagefiles(id)
+    FOREIGN KEY (image_id) REFERENCES imagefiles(id)
 )
 """
 
