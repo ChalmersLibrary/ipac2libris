@@ -29,7 +29,7 @@ def initiate_db(database: Path):
         db.sql(DB_INIT)
 
 
-def get_image_id(filename: str, database: Path) -> int:
+def get_image_id(filename: Path, database: Path) -> int:
     query_string = f"SELECT id, filename FROM imagefiles WHERE filename = '{filename}';"
     with duckdb.connect(database) as db:
         res = db.execute(query=query_string)
@@ -38,7 +38,9 @@ def get_image_id(filename: str, database: Path) -> int:
         # Image already exists
         if len(results) == 1:
             image_id, _ = results[0]
-            logger.info(f"File {filename} already exists in database with id {image_id}")
+            logger.info(
+                f"File {filename} already exists in database with id {image_id}"
+            )
             return image_id
 
         # Image does not exist in DB yet
@@ -60,21 +62,10 @@ def main(filename: Path, database: Path):
     image_id = get_image_id(filename=filename, database=database)
     with duckdb.connect(database) as db:
         db.execute(
-                f"INSERT INTO ocr_texts(image_id, ocr_model, ocr_text) VALUES"
-                f"({image_id}, 'tesseract', '{tesseract_text}'), "
-                f"({image_id}, 'vlm', '{vlm_text}');"
-                )
-
-
-
-
-
-
-
-
-
-
-
+            f"INSERT INTO ocr_texts(image_id, ocr_model, ocr_text) VALUES"
+            f"({image_id}, 'tesseract', '{tesseract_text}'), "
+            f"({image_id}, 'vlm', '{vlm_text}');"
+        )
 
 
 if __name__ == "__main__":
