@@ -40,24 +40,24 @@ def get_image_id(filename: Path, database: Path) -> int:
         res = db.execute(query=query_string)
         results = res.fetchall()
 
+        # Image does not exist in DB yet
+        if len(results) == 0:
+            db.execute(f"INSERT INTO imagefiles(filename) VALUES ('{filename}');")
+            image_id, _ = db.execute(query=query_string).fetchone()
+
         # Image already exists
-        if len(results) == 1:
+        elif len(results) == 1:
             image_id, _ = results[0]
             logger.info(
                 f"File {filename} already exists in database with id {image_id}"
             )
-            return image_id
-
-        # Image does not exist in DB yet
-        elif len(results) == 0:
-            db.execute(f"INSERT INTO imagefiles(filename) VALUES ('{filename}');")
-            image_id, _ = db.execute(query=query_string).fetchone()
-            return image_id
 
         # Image exists several times in DB
         else:
             logger.error(f"Image {filename} has multiple copies in database")
             raise SystemExit
+
+    return image_id
 
 
 def get_image_files(zip_archive: Path):
