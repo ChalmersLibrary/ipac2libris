@@ -4,6 +4,8 @@ USE_TESSERACT=true
 # full path to tesseract(.exe) if it is not found automatically, without quotes (in double quotes \t becomes a tab),
 # e.g. TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
 #TESSERACT_CMD=
+# local duckdb cache for Tesseract output (both backends); empty = no cache
+TESSERACT_CACHE_DB=ocr_only.db
 USE_VLMOCR=false
 VLMOCR_MODEL=richardyoung/olmocr2:7b-q8
 EMBED_MODEL=bge-m3

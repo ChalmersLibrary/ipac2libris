@@ -1,14 +1,13 @@
 import os
-import shutil
 import base64
 import json
 import mimetypes
-import subprocess
 import sys
 import requests
 from dotenv import load_dotenv
 
 from catalog_card import IpacCatalogCard, QUALITY_FIELDS, field_instructions
+from ocr_tesseract import cached_tesseract_ocr
 
 load_dotenv()
 
@@ -28,34 +27,6 @@ litellm_max_tokens = int(os.environ.get("LITELLM_MAX_TOKENS", "2000"))
 use_tesseract = os.environ.get("USE_TESSERACT", "true").lower() == "true"
 use_vlmocr = os.environ.get("USE_VLMOCR", "false").lower() == "true"
 vlmocr_model = os.environ.get("LITELLM_VLMOCR_MODEL", vlm_model)
-
-def find_tesseract():
-    # TESSERACT_CMD overrides; otherwise PATH, then the default Windows install dirs (the installer doesn't add it to PATH):
-    # Program Files for "install for all users", %LOCALAPPDATA% (with or without Programs) for "install just for me"
-    local_app_data = os.environ.get("LOCALAPPDATA", "")
-    candidates = [os.environ.get("TESSERACT_CMD"), shutil.which("tesseract"),
-                  os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Tesseract-OCR", "tesseract.exe"),
-                  os.path.join(local_app_data, "Tesseract-OCR", "tesseract.exe") if local_app_data else None,
-                  os.path.join(local_app_data, "Programs", "Tesseract-OCR", "tesseract.exe") if local_app_data else None]
-    for cmd in candidates:
-        if cmd and os.path.isfile(cmd):
-            return cmd
-    tried = "\n  ".join(repr(c) for c in candidates if c)
-    sys.exit("Tesseract not found. Install it, add it to PATH or set TESSERACT_CMD in .env "
-             f"(or set USE_TESSERACT=false). Tried:\n  {tried}")
-
-def tesseract_ocr(image_path):
-    # Tesseract outputs UTF-8; without an explicit encoding Windows decodes it as cp1252 and garbles å/ä/ö
-    try:
-        result = subprocess.run(
-            [find_tesseract(), image_path, "-", "-l", "swe", "--psm", "6",
-             "-c", "load_system_dawg=0", "-c", "load_freq_dawg=0"],
-            capture_output=True, text=True, encoding="utf-8", check=True
-        )
-    except subprocess.CalledProcessError as e:
-        # e.g. Swedish language data (swe.traineddata) not installed
-        raise RuntimeError(f"Tesseract failed: {e.stderr.strip()}") from e
-    return result.stdout.strip()
 
 def chat_completion(model, prompt, image_url, response_format=None):
     payload = {
@@ -117,7 +88,7 @@ def litellm_ocr(image_path):
         image_data = base64.standard_b64encode(f.read()).decode("utf-8")
     image_url = f"data:{mime_type};base64,{image_data}"
 
-    typed_text = tesseract_ocr(image_path) if use_tesseract else None
+    typed_text = cached_tesseract_ocr(image_path) if use_tesseract else None
     vlmocr_text = vlmocr_ocr(image_url) if use_vlmocr else None
 
     content_fields = [name for name in IpacCatalogCard.model_fields if name not in QUALITY_FIELDS]

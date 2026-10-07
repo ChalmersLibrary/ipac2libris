@@ -28,7 +28,7 @@ ollama pull bge-m3
 ```    
 Install required python packages    
 ```
-pip install ollama dotenv lancedb pyarrow rapidfuzz typing pydantic    
+pip install ollama dotenv lancedb pyarrow rapidfuzz typing pydantic duckdb    
 ```   
 Install Tesseract OCR Engine       
 [download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
@@ -57,7 +57,7 @@ Contain the pre-defined static `IpacCatalogCard` model, also including the *prom
 Reads a scanned IPAC library card (jpeg) and transforms the extracted content into the JSON model. To achieve the best results, this is done in two steps:    
 
 1. OCR anchor pass(es) - a dedicated OCR transcription is produced ahead of the main VLM call and included in its prompt as an authoritative reference. Two independent, optional sources can be used, controlled via `.env`:
-   - **`tesseract_ocr(image_path)`** - the TYPED text on the card, extracted by [Tesseract](https://github.com/tesseract-ocr/tesseract). Enabled by default (`USE_TESSERACT=true`).
+   - **`tesseract_ocr(image_path)`** - the TYPED text on the card, extracted by [Tesseract](https://github.com/tesseract-ocr/tesseract). Enabled by default (`USE_TESSERACT=true`). See *ocr_tesseract.py* below.
    - **`vlm_ocr(image_data)`** - a vision-based OCR model (default [olmocr2:7b](https://ollama.com/richardyoung/olmocr2)) that transcribes both typed and handwritten text. Disabled by default (`USE_VLMOCR=false`); enable with `USE_VLMOCR=true` and optionally override the model with `VLMOCR_MODEL`. Could provide better results, but also makes the processing significantly slower.    
 
    Both can be enabled together, either alone, or neither (falling back to the image alone).
@@ -82,6 +82,10 @@ It will attempt to extract the following fields and create a JSON record, used f
 - type of card [monograph, serial, systematic, reference]   
 
 It will also try and provide information on confidence and possible reasons for manual review.  
+
+### ocr_tesseract.py   
+
+Tesseract OCR shared by both backends. Finds the `tesseract` program (PATH, `TESSERACT_CMD`) and caches its output in a local DuckDB, `ocr_only.db` (`TESSERACT_CACHE_DB`, empty = no cache), keyed by the image file's sha256. Each image only goes through Tesseract once, also across runs. Delete and rebuild `ocr_only.db` if changing Tesseract options.   
 
 ### ipac_litellm.py   
 
