@@ -30,11 +30,27 @@ CREATE TABLE IF NOT EXISTS ocr_texts (
 
 
 def initiate_db(database: Path):
+    """Initiate the database
+
+    Args:
+        database (Path): database
+    """
     with duckdb.connect(database) as db:
         db.sql(DB_INIT)
 
 
 def get_image_id(filename: Path, database: Path) -> int:
+    """Retrieve image id from database based on filename.
+
+    If the filename does not exist in the database, it will insert it instead.
+
+    Args:
+        filename (Path): filename
+        database (Path): database
+
+    Returns:
+        int: image database ID number
+    """
     query_string = f"SELECT id, filename FROM imagefiles WHERE filename = '{filename}';"
     with duckdb.connect(database) as db:
         res = db.execute(query=query_string)
@@ -60,7 +76,15 @@ def get_image_id(filename: Path, database: Path) -> int:
     return image_id
 
 
-def get_image_files(zip_archive: Path):
+def get_image_files(zip_archive: Path) -> List[Tuple[str, Image.Image]]:
+    """Retrieve all image files from a zip archive and store them in a list.
+
+    Args:
+        zip_archive (Path): zip_archive
+
+    Returns:
+        List[Tuple[str, Image.Image]]: list with filenames and Image objects
+    """
     images = []
     with zipfile.ZipFile(zip_archive, "r") as zf:
         member_names = zf.namelist()
@@ -71,7 +95,16 @@ def get_image_files(zip_archive: Path):
     return images
 
 
-def parse_tesseract(filename: str, image: Image.Image):
+def parse_tesseract(filename: str, image: Image.Image) -> dict:
+    """Perform OCR with Tesseract, and structure for database entry.
+
+    Args:
+        filename (str): filename of the image file
+        image (Image.Image): image
+
+    Returns:
+        dict: JSON-like object with filename, ocr_text, and ocr_model name
+    """
     text = pytesseract.image_to_string(image)
 
     output = {"filename": filename, "ocr_model": "tesseract", "ocr_text": text}
