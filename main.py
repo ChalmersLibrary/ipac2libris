@@ -3,7 +3,10 @@ import csv
 import glob
 import json
 import os
+import shutil
+import tempfile
 import time
+import zipfile
 
 import requests
 from dotenv import load_dotenv
@@ -121,21 +124,43 @@ def csv_row(name, card):
     return [name] + [csv_value(card.get(field)) for _, field in csv_fields]
 
 
-def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None):
+def iter_images(img_dir, img_zip=None):
+    """Yields (label, image_path) for each *.jpeg, from img_dir or, if given, from the zip file img_zip.
+    Zip members are extracted one at a time to a temp dir (TMPDIR) and deleted after use, to keep the file count low."""
+    if not img_zip:
+        for image_path in sorted(glob.glob(os.path.join(img_dir, "*.jpeg"))):
+            yield image_path, image_path
+        return
+
+    with zipfile.ZipFile(img_zip) as zf, tempfile.TemporaryDirectory(prefix="ipac2libris_") as tmp_dir:
+        # skip folders and the "__MACOSX/._name.jpeg" metadata files macOS adds to zips
+        members = sorted((m for m in zf.namelist()
+                          if m.lower().endswith(".jpeg") and not m.startswith("__MACOSX/")
+                          and not os.path.basename(m).startswith("._")),
+                         key=os.path.basename)
+        for member in members:
+            image_path = os.path.join(tmp_dir, os.path.basename(member))
+            with zf.open(member) as src, open(image_path, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+            try:
+                yield f"{img_zip}:{member}", image_path
+            finally:
+                os.remove(image_path)
+
+
+def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None, img_zip=None):
     ocr, vlm_model = load_backend(backend)
     if libris_match:
         from libris_match import match_card
 
     os.makedirs(out_dir, exist_ok=True)
-    image_paths = sorted(glob.glob(os.path.join(img_dir, "*.jpeg")))
-
-    for i, image_path in enumerate(image_paths):
+    for i, (label, image_path) in enumerate(iter_images(img_dir, img_zip)):
         if i > 0 and batch_pause_every > 0 and batch_pause_seconds > 0 and i % batch_pause_every == 0:
             print(f"Processed {i} cards, pausing {batch_pause_seconds:g} seconds...")
             time.sleep(batch_pause_seconds)
 
         name = os.path.splitext(os.path.basename(image_path))[0]
-        print(f"Processing {image_path}...")
+        print(f"Processing {label}...")
 
         try:
             card = ocr(image_path)
@@ -186,6 +211,8 @@ def parse_args():
                         help="1 = match each card against Libris, 0 = OCR only (default: 0)")
     parser.add_argument("--img_dir", default=os.environ.get("IMG_DIR", "img"),
                         help="Directory with the input card images (*.jpeg) (default: IMG_DIR from env, else img)")
+    parser.add_argument("--img_zip",
+                        help="Zip file with the input card images (*.jpeg), read instead of --img_dir (default: none)")
     parser.add_argument("--json_output", default="./output",
                         help="Directory for the per-card JSON files (default: ./output)")
     parser.add_argument("--csv",
@@ -200,7 +227,7 @@ if __name__ == "__main__":
     tsv = open_tsv()
     card_csv = open_csv(args.csv) if args.csv else None
     try:
-        process_images(args.img_dir, args.json_output, args.backend, args.libris_match, tsv, card_csv)
+        process_images(args.img_dir, args.json_output, args.backend, args.libris_match, tsv, card_csv, args.img_zip)
     finally:
         tsv.close()
         print(f"\nWrote {tsv.count} rows to {tsv.path}")
