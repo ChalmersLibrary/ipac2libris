@@ -1,15 +1,15 @@
 import io
 import multiprocessing
 import zipfile
-from pathlib import Path
 from argparse import ArgumentParser
+from pathlib import Path
+from typing import List, Tuple
 
 import duckdb
 import pytesseract
+from ipac_hybrid import tesseract_ocr, vlmocr_ocr
 from loguru import logger
 from PIL import Image
-
-from ipac_hybrid import tesseract_ocr, vlmocr_ocr
 
 DB_INIT = """
 CREATE SEQUENCE IF NOT EXISTS image_id_seq START 1;
