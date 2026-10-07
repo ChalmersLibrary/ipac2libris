@@ -31,48 +31,70 @@ def find_tesseract():
     sys.exit("Tesseract not found. Install it, add it to PATH or set TESSERACT_CMD in .env "
              f"(or set USE_TESSERACT=false). Tried:\n  {tried}")
 
-def tesseract_ocr(image_path):
-    # Tesseract outputs UTF-8; without an explicit encoding Windows decodes it as cp1252 and garbles å/ä/ö
+# Swedish, one uniform block of text, no dictionaries (they "correct" names and codes into ordinary words)
+TESSERACT_OPTIONS = ["-l", "swe", "--psm", "6", "-c", "load_system_dawg=0", "-c", "load_freq_dawg=0"]
+
+def run_tesseract(image_path=None, image_bytes=None):
+    # Tesseract outputs UTF-8; decoded explicitly, as Windows would otherwise use cp1252 and garble å/ä/ö.
+    # With image_bytes the image is passed on stdin, so nothing has to be written to disk
     try:
         result = subprocess.run(
-            [find_tesseract(), image_path, "-", "-l", "swe", "--psm", "6",
-             "-c", "load_system_dawg=0", "-c", "load_freq_dawg=0"],
-            capture_output=True, text=True, encoding="utf-8", check=True
+            [find_tesseract(), image_path or "stdin", "-"] + TESSERACT_OPTIONS,
+            input=image_bytes, capture_output=True, check=True
         )
     except subprocess.CalledProcessError as e:
         # e.g. Swedish language data (swe.traineddata) not installed
-        raise RuntimeError(f"Tesseract failed: {e.stderr.strip()}") from e
-    return result.stdout.strip()
+        raise RuntimeError(f"Tesseract failed: {e.stderr.decode('utf-8', 'replace').strip()}") from e
+    return result.stdout.decode("utf-8").strip()
+
+def tesseract_ocr(image_path):
+    return run_tesseract(image_path=image_path)
+
+def tesseract_ocr_bytes(image_bytes):
+    return run_tesseract(image_bytes=image_bytes)
+
+def image_hash(image_bytes):
+    # cache key: sha256 of the image file, so renamed or moved images still hit
+    return hashlib.sha256(image_bytes).hexdigest()
+
+def open_tesseract_cache(db_path):
+    # duckdb is only imported when the cache is used, so it isn't needed with USE_TESSERACT=false or no cache
+    import duckdb
+    connection = duckdb.connect(db_path)
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS tesseract_ocr (
+            image_hash VARCHAR PRIMARY KEY,
+            image_name VARCHAR,
+            ocr_text VARCHAR,
+            created_at TIMESTAMP DEFAULT current_timestamp
+        )
+    """)
+    return connection
+
+def cache_lookup(connection, hash_value):
+    row = connection.execute("SELECT ocr_text FROM tesseract_ocr WHERE image_hash = ?", [hash_value]).fetchone()
+    return row[0] if row else None
+
+def cache_store(connection, hash_value, image_name, text):
+    connection.execute("INSERT INTO tesseract_ocr (image_hash, image_name, ocr_text) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                       [hash_value, image_name, text])
 
 _cache_connection = None
 
 def tesseract_cache():
-    # duckdb is only imported when the cache is used, so it isn't needed with USE_TESSERACT=false or no cache
     global _cache_connection
     if _cache_connection is None:
-        import duckdb
-        _cache_connection = duckdb.connect(tesseract_cache_db)
-        _cache_connection.execute("""
-            CREATE TABLE IF NOT EXISTS tesseract_ocr (
-                image_hash VARCHAR PRIMARY KEY,  -- sha256 of the image file, so renamed or moved images still hit
-                image_name VARCHAR,
-                ocr_text VARCHAR,
-                created_at TIMESTAMP DEFAULT current_timestamp
-            )
-        """)
+        _cache_connection = open_tesseract_cache(tesseract_cache_db)
     return _cache_connection
 
 def cached_tesseract_ocr(image_path):
-    # Tesseract output is cached in a local duckdb (TESSERACT_CACHE_DB); delete the file after changing the Tesseract options
+    # Tesseract output is cached in a local duckdb (TESSERACT_CACHE_DB); delete the file after changing TESSERACT_OPTIONS
     if not tesseract_cache_db:
         return tesseract_ocr(image_path)
     with open(image_path, "rb") as f:
-        image_hash = hashlib.sha256(f.read()).hexdigest()
-    row = tesseract_cache().execute("SELECT ocr_text FROM tesseract_ocr WHERE image_hash = ?", [image_hash]).fetchone()
-    if row:
-        return row[0]
-    text = tesseract_ocr(image_path)
-    image_name = os.path.splitext(os.path.basename(image_path))[0]
-    tesseract_cache().execute("INSERT INTO tesseract_ocr (image_hash, image_name, ocr_text) VALUES (?, ?, ?)",
-                              [image_hash, image_name, text])
+        hash_value = image_hash(f.read())
+    text = cache_lookup(tesseract_cache(), hash_value)
+    if text is None:
+        text = tesseract_ocr(image_path)
+        cache_store(tesseract_cache(), hash_value, os.path.splitext(os.path.basename(image_path))[0], text)
     return text

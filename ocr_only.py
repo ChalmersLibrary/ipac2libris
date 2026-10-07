@@ -1,137 +1,70 @@
-import io
 import multiprocessing
+import os
 import zipfile
 from argparse import ArgumentParser
 from pathlib import Path
-from typing import List, Tuple
+from typing import Iterator, Tuple
 
-import duckdb
-import pytesseract
-from ipac_hybrid import tesseract_ocr, vlmocr_ocr
 from loguru import logger
-from PIL import Image
 
-DB_INIT = """
-CREATE SEQUENCE IF NOT EXISTS image_id_seq START 1;
-
-CREATE TABLE IF NOT EXISTS imagefiles (
-    id INTEGER PRIMARY KEY DEFAULT nextval('image_id_seq'),
-    filename VARCHAR UNIQUE NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS ocr_texts (
-    image_id INTEGER,
-    ocr_model VARCHAR,
-    ocr_text VARCHAR,
-    parse_timestamp TIMESTAMPTZ DEFAULT now(),
-    FOREIGN KEY (image_id) REFERENCES imagefiles(id)
-)
-"""
+from ocr_tesseract import cache_store, image_hash, open_tesseract_cache, tesseract_ocr_bytes
 
 
-def initiate_db(database: Path):
-    """Initiate the database
+def iter_zip_images(zip_archive: Path) -> Iterator[Tuple[str, bytes]]:
+    """Yield the JPEG images in a zip archive, one at a time, read into memory.
 
-    Args:
-        database (Path): database
-    """
-    with duckdb.connect(database) as db:
-        db.sql(DB_INIT)
-
-
-def get_image_id(filename: Path, database: Path) -> int:
-    """Retrieve image id from database based on filename.
-
-    If the filename does not exist in the database, it will insert it instead.
-
-    Args:
-        filename (Path): filename
-        database (Path): database
-
-    Returns:
-        int: image database ID number
-    """
-    query_string = f"SELECT id, filename FROM imagefiles WHERE filename = '{filename}';"
-    with duckdb.connect(database) as db:
-        res = db.execute(query=query_string)
-        results = res.fetchall()
-
-        # Image does not exist in DB yet
-        if len(results) == 0:
-            db.execute(f"INSERT INTO imagefiles(filename) VALUES ('{filename}');")
-            image_id, _ = db.execute(query=query_string).fetchone()
-
-        # Image already exists
-        elif len(results) == 1:
-            image_id, _ = results[0]
-            logger.info(
-                f"File {filename} already exists in database with id {image_id}"
-            )
-
-        # Image exists several times in DB
-        else:
-            logger.error(f"Image {filename} has multiple copies in database")
-            raise SystemExit
-
-    return image_id
-
-
-def get_image_files(zip_archive: Path) -> List[Tuple[str, Image.Image]]:
-    """Retrieve all image files from a zip archive and store them in a list.
+    Folders and the "__MACOSX/._name.jpeg" metadata files macOS adds to zips are skipped.
 
     Args:
         zip_archive (Path): zip_archive
 
-    Returns:
-        List[Tuple[str, Image.Image]]: list with filenames and Image objects
+    Yields:
+        Tuple[str, bytes]: image name (filename without folder and suffix, as used by main.py) and image bytes
     """
-    images = []
     with zipfile.ZipFile(zip_archive, "r") as zf:
-        member_names = zf.namelist()
-        for mname in member_names:
-            with zf.open(mname) as mfile:
-                image = Image.open(io.BytesIO(mfile.read())).copy()
-            images.append((mname, image))
-    return images
+        for member in sorted(zf.namelist(), key=os.path.basename):
+            filename = os.path.basename(member)
+            if not filename.lower().endswith(".jpeg") or member.startswith("__MACOSX/") or filename.startswith("._"):
+                continue
+            yield os.path.splitext(filename)[0], zf.read(member)
 
 
-def parse_tesseract(filename: str, image: Image.Image) -> dict:
-    """Perform OCR with Tesseract, and structure for database entry.
+def parse_tesseract(item: Tuple[str, str, bytes]) -> Tuple[str, str, str]:
+    """Perform OCR with Tesseract, using the same settings as the pipeline (ocr_tesseract.py).
 
     Args:
-        filename (str): filename of the image file
-        image (Image.Image): image
+        item (Tuple[str, str, bytes]): image hash, image name and image bytes
 
     Returns:
-        dict: JSON-like object with filename, ocr_text, and ocr_model name
+        Tuple[str, str, str]: image hash, image name and OCR text
     """
-    text = pytesseract.image_to_string(image)
-
-    output = {"filename": filename, "ocr_model": "tesseract", "ocr_text": text}
-    return output
+    hash_value, image_name, image_bytes = item
+    return hash_value, image_name, tesseract_ocr_bytes(image_bytes)
 
 
 def main(zip_archive: Path, database: Path, n_proc: int = 16):
-    initiate_db(database)
-    images = get_image_files(zip_archive=zip_archive)
+    # Only this process writes to the database (DuckDB allows one writer); the workers just run Tesseract
+    db = open_tesseract_cache(str(database))
+    # read up front: the pool consumes uncached_images() from a background thread, and a DuckDB connection
+    # mustn't be used from two threads at once
+    cached = {row[0] for row in db.execute("SELECT image_hash FROM tesseract_ocr").fetchall()}
 
+    def uncached_images():
+        for image_name, image_bytes in iter_zip_images(zip_archive):
+            hash_value = image_hash(image_bytes)
+            if hash_value in cached:
+                logger.info(f"Image {image_name} already exists in database")
+                continue
+            yield hash_value, image_name, image_bytes
+
+    n_done = 0
     with multiprocessing.Pool(processes=n_proc) as pool:
-        results = pool.starmap(parse_tesseract, images)
-
-    prepped_results = [
-        [
-            get_image_id(item["filename"], database=database),
-            item["ocr_model"],
-            item["ocr_text"],
-        ]
-        for item in results
-    ]
-
-    with duckdb.connect(database) as db:
-        db.executemany(
-            "INSERT INTO ocr_texts(image_id, ocr_model, ocr_text) VALUES (?, ?, ?)",
-            prepped_results,
-        )
+        # results are stored as they come in, so an interrupted job keeps what it has done
+        for hash_value, image_name, text in pool.imap_unordered(parse_tesseract, uncached_images()):
+            cache_store(db, hash_value, image_name, text)
+            n_done += 1
+    db.close()
+    logger.info(f"Added {n_done} images to {database}")
 
 
 if __name__ == "__main__":
@@ -148,8 +81,15 @@ if __name__ == "__main__":
         "--database",
         type=Path,
         required=True,
-        help="output database file (DuckDB)",
+        help="output database file (DuckDB), the Tesseract cache read by main.py (TESSERACT_CACHE_DB)",
+    )
+    parser.add_argument(
+        "-n",
+        "--processes",
+        type=int,
+        default=16,
+        help="number of parallel Tesseract processes (default: 16)",
     )
 
     args = parser.parse_args()
-    main(zip_archive=args.zipfile, database=args.database)
+    main(zip_archive=args.zipfile, database=args.database, n_proc=args.processes)

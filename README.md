@@ -87,6 +87,14 @@ It will also try and provide information on confidence and possible reasons for 
 
 Tesseract OCR shared by both backends. Finds the `tesseract` program (PATH, `TESSERACT_CMD`) and caches its output in a local DuckDB, `ocr_only.db` (`TESSERACT_CACHE_DB`, empty = no cache), keyed by the image file's sha256. Each image only goes through Tesseract once, also across runs. Delete and rebuild `ocr_only.db` if changing Tesseract options.   
 
+### ocr_only.py   
+
+Runs only the Tesseract step for all images in a zip file, in parallel, and stores the text in the same DuckDB cache that *main.py* reads (same Tesseract settings, same table). Meant for HPC: the images are read from the zip into memory and passed to Tesseract on stdin, so no image files are written. Images already in the cache are skipped, and results are stored as they finish, so an interrupted job keeps its progress.   
+
+`python ocr_only.py -z images.zip -d ocr_only.db [-n 16]`   
+
+To use the result, point `TESSERACT_CACHE_DB` at the database file when running *main.py*.   
+
 ### ipac_litellm.py   
 
 Alternative route to Ollama, using an external LiteLLM API service for OCS and data extraction. No Libris matching, only JSON output.    
