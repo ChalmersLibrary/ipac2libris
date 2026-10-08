@@ -44,26 +44,26 @@ def parse_tesseract(item: Tuple[str, str, bytes]) -> Tuple[str, str, str]:
 
 def main(zip_archive: Path, database: Path, n_proc: int = 16):
     # Only this process writes to the database (DuckDB allows one writer); the workers just run Tesseract
-    db = open_tesseract_cache(str(database))
-    # read up front: the pool consumes uncached_images() from a background thread, and a DuckDB connection
-    # mustn't be used from two threads at once
-    cached = {row[0] for row in db.execute("SELECT image_hash FROM tesseract_ocr").fetchall()}
+    # the connection is closed when the block ends, also if something fails
+    with open_tesseract_cache(str(database)) as db:
+        # read up front: the pool consumes uncached_images() from a background thread, and a DuckDB connection
+        # mustn't be used from two threads at once
+        cached = {row[0] for row in db.execute("SELECT image_hash FROM tesseract_ocr").fetchall()}
 
-    def uncached_images():
-        for image_name, image_bytes in iter_zip_images(zip_archive):
-            hash_value = image_hash(image_bytes)
-            if hash_value in cached:
-                logger.info(f"Image {image_name} already exists in database")
-                continue
-            yield hash_value, image_name, image_bytes
+        def uncached_images():
+            for image_name, image_bytes in iter_zip_images(zip_archive):
+                hash_value = image_hash(image_bytes)
+                if hash_value in cached:
+                    logger.info(f"Image {image_name} already exists in database")
+                    continue
+                yield hash_value, image_name, image_bytes
 
-    n_done = 0
-    with multiprocessing.Pool(processes=n_proc) as pool:
-        # results are stored as they come in, so an interrupted job keeps what it has done
-        for hash_value, image_name, text in pool.imap_unordered(parse_tesseract, uncached_images()):
-            cache_store(db, hash_value, image_name, text)
-            n_done += 1
-    db.close()
+        n_done = 0
+        with multiprocessing.Pool(processes=n_proc) as pool:
+            # results are stored as they come in, so an interrupted job keeps what it has done
+            for hash_value, image_name, text in pool.imap_unordered(parse_tesseract, uncached_images()):
+                cache_store(db, hash_value, image_name, text)
+                n_done += 1
     logger.info(f"Added {n_done} images to {database}")
 
 
