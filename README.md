@@ -4,16 +4,18 @@ Proof of concept all-in-one app for extracting structured quality data from prev
 
 ## Requirements    
 
-* Python (>3.10) with required packages (see below)      
-* [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed)   
-* VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b) and [bge-m3](https://huggingface.co/BAAI/bge-m3) (for vectorisation)      
+* Python (>3.9) with required packages (see below)      
+* [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed)  
+*or*  
+* Access to a [LiteLLM API Chatbot](https://docs.litellm.ai/docs/) (alternative to Ollama, see below)     
+* VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b), [qwen3.6-35B](https://huggingface.co/RedHatAI/Qwen3.6-35B-A3B-NVFP4) and [olmocr2:7b-q8](https://ollama.com/richardyoung/olmocr2:7b-q8) (for enhanced OCR)    
 * [Tesseract OCR Engine](https://github.com/tesseract-ocr/tesseract)    
-* A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU   
-* Access to a [LiteLLM API](https://docs.litellm.ai/docs/) (alternative to Ollama, see below) 
+* A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU *or* access to an API Chatbot (see below)    
+* [Apptainer](https://apptainer.org/) portable container (if running in an HPC cluster, see below)    
 
 ## Installation
 
-Install Ollama (latest version for your o/s)   
+Install Ollama (if needed, latest version for your o/s)   
  [download and installation instructions](https://ollama.com/download)  
 
 Start Ollama    
@@ -35,14 +37,33 @@ Install Tesseract OCR Engine
 
 The Swedish language data (`swe`) is required; check with `tesseract --list-langs`. On Windows, use the [UB Mannheim installer](https://github.com/UB-Mannheim/tesseract/wiki) and tick Swedish under additional language data. The installer doesn't add Tesseract to PATH: the default install folders (`C:\Program Files\Tesseract-OCR` and, for a per-user install, `%LOCALAPPDATA%\Tesseract-OCR` or `%LOCALAPPDATA%\Programs\Tesseract-OCR`) are found automatically, otherwise set `TESSERACT_CMD` in *.env* to the full path of `tesseract.exe`.    
 
-Test
+Test Ollama
 ``` 
 ollama run qwen2.5vl:7b "Please print Hello world! to the screen"
 ```  
 
 ## Configuration   
 
-Copy *env_examples* to *.env* if you want to configure some of the runtime variables (or use the default values in the scripts).    
+Copy *env_examples* to *.env* if you want to configure some of the runtime variables (or use the default values in the scripts).   
+
+VLM_MODEL - The VLM used when using the Ollama option      
+VLM_TEMPERATURE  - O is recommended, to avoid guessing   
+USE_TESSERACT - set to *true* to use Tesseract pre-VLM OCR     
+TESSERACT_CMD - Full path to Tesseract executionable, if not found automatically. full path to tesseract(.exe) if it is not found automatically, without quotes, i.e. *C:\Program Files\Tesseract-OCR\tesseract.exe*      
+TESSERACT_CACHE_DB - Name of Tesseract OCR cache database (incl. path). If left empty, the OCR cache is disabled    
+USE_VLMOCR - Set to true if using and alternative/extra VLM OCR step    
+VLMOCR_MODEL - Name of VLM OCR model    
+IMG_DIR - Path to directory containing the image cards    
+OUT_DIR - Path to directory to ho host output JSON files (if using that option)    
+LITELLM_BASE_URL - LiteLLM API endpoint URL   
+LITELLM_API_KEY - LiteLLM API key    
+LITELLM_VLM_MODEL - VLM used when using the LiteLLM      
+LITELLM_RESPONSE_FORMAT - Normally *json_schema*   
+LITELLM_TIMEOUT   
+LITELLM_TEMPERATURE - Normally *0* to avoid VLM guessing   
+LITELLM_MAX_TOKENS - Default *2000*    
+BATCH_PAUSE_EVERY - Pause batch job after every *n* iteration (default: *100*)   
+BATCH_PAUSE_SECONDS - Pause for *n* seconds (default: *30*)    
 
 ## Overview   
 
@@ -83,6 +104,13 @@ It will attempt to extract the following fields and create a JSON record, used f
 
 It will also try and provide information on confidence and possible reasons for manual review.  
 
+### ipac_litellm.py   
+
+Alternative route to Ollama, using an external LiteLLM API service for OCS and data extraction. Same in- and output.    
+Add config parameters to *.env* and run as `python ipac_litellm.py <image path>`   
+
+Please note that each card will cost two API calls (VLMOCR plus extraction). If you'd rather have one call per card, set USE_VLMOCR=false; you might also switch Tesseract back on (USE_TESSERACT=true) in that case. That's worth comparing, since a large hosted model may not need the separate VLMOCR pass.    
+
 ### ocr_tesseract.py   
 
 Tesseract OCR shared by both backends. Finds the `tesseract` program (PATH, `TESSERACT_CMD`) and caches its output in a local DuckDB, `ocr_only.db` (`TESSERACT_CACHE_DB`, empty = no cache), keyed by the image file's sha256. Each image only goes through Tesseract once, also across runs. Delete and rebuild `ocr_only.db` if changing Tesseract options.   
@@ -103,49 +131,10 @@ With `--json_db=FILE`, *main.py* stores the card records in a DuckDB table `card
 SELECT * FROM cards QUALIFY row_number() OVER (PARTITION BY image_id ORDER BY created_at DESC) = 1;
 ```   
 
-### ipac_litellm.py   
-
-Alternative route to Ollama, using an external LiteLLM API service for OCS and data extraction. No Libris matching, only JSON output.    
-Add config parameters to *.env* and run as `python ipac_litellm.py <image path>`   
-
-Please note that each card will cost two API calls (VLMOCR plus extraction). If you'd rather have one call per card, set USE_VLMOCR=false; you might also switch Tesseract back on (USE_TESSERACT=true) in that case. That's worth comparing, since a large hosted model may not need the separate VLMOCR pass.    
-
-### libris_match.py
-
-Matches a single extracted record (the JSON produced by `ipac_hybrid.py`) against the Libris union catalog, to check if there is an existing, corresponding bibliographic record by:
-
-1. **`fetch_libris_candidates(title, year, n=10)`** — queries the Libris [Xsearch API](http://libris.kb.se/xsearch) live with the card's title + year (only for now, due to Xsearch limitations, see below) and gets back up to `n` candidate records (title, creator, ISBN, publisher, date, identifier).
-
-2. **`embed_text(text)`** — turns a `"{title} {date}"` string into a 1024-dim vector using the multilingual `bge-m3` embedding model, run locally via Ollama.
-
-3. **`ensure_cached(table, candidates)`** — embeds every *new* candidate and stores it in a local **LanceDB** table (`./libris_db/libris_candidates`), keyed by Libris identifier. Candidates already in the table (from a previous run) are skipped, so repeated matching doesn't re-fetch or re-embed the same records.   
-
-4. **`match_card(card)`** — the main entry point. For one card record:
-   - builds a query from the card's `title`/`year_of_publication`,
-   - fetches + caches Libris candidates for it,
-   - embeds the query and runs a vector similarity search restricted to *this card's* candidates,
-   - **reranks** the vector-search results with deterministic scoring, since exact bibliographic details matter more than semantic similarity:
-     - weighted blend: **60% title** fuzzy match + **25% author** (surname match or fuzzy) + **15% year** (exact or ±1),
-   - classifies the best-scoring candidate as:
-     - **`matched`** — score ≥ `HIGH_CONFIDENCE_SCORE` (80)
-     - **`possible`** — score ≥ `MEDIUM_CONFIDENCE_SCORE` (50)
-     - **`no_match`** — below that (the best candidate is still returned as `closest_candidate`, so callers can show "closest thing found, but below threshold" instead of nothing)
-
-   Returns `{match, confidence, score, closest_candidate, alternatives}`.   
-
-   **Note:** the Libris Xsearch is not really suitable for this task (see *Known limitations* below) and should be replaced.      
-   
 ### download_images.py   
 
-Helper utility for batch downloading IPAC images (jpeg) to local storage, using a given range of id:s. See the actual script for more documentation and available parameters.  
+Helper utility for batch downloading IPAC images (jpeg) to local storage, using a given range of id:s. See the actual script for more documentation and available parameters.   
 
-## Known limitations
-
-* Match quality depends entirely on how clean the card's extracted data are. A short/partial title or an author field still containing OCR noise (e.g. a stray classification-code prefix) will genuinely lower the score even when the record is correct — see `main.py`'s "closest candidate, below confidence threshold" cases for examples.   
-
-* Libris Xsearch is not really built for broad, fuzzy searching - or performance - and should be replaced by a local vectorized copy of the whole Libris db (JSON-LD) when running this full scale. OCR and Libris matching should possible be run as two separate steps.      
-
-* The current default VLM *qwen2.5vl:7b* is a lightweight model for executing this app and testing the workflow with decent performance on a local PC. When running this full scale, recommended VLM models would probably be *qwen3-vl:30b*, *qwen3.6-35B* (more demanding) or *qwen3-vl:235b-a22b* (142 GB, best, but also require very large multi-GPU headroom).       
 
 ## CLI usage (batch)  
 
@@ -159,16 +148,18 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 * `--csv` — also write selected card fields (id, authors, editors, title, place_of_publication, year, edition, source, series, shelf, the card type flags as 0/1, confidence, review_reasons) to this CSV file (default: no CSV)
 * `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `litellm` (*ipac_litellm.py*) (default: `ollama`)
 
-Example: `python main.py --libris_match=0 --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=litellm`   
+Example: `python main.py --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=litellm`   
 
 Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for VLM and prompt testing:       
 
 `python ipac_hybrid.py <image_path>`  
 *or*   
 `python ipac_litellm.py <image_path>` 
-    
-## Output (file)    
 
-`libris_results.tsv`      
 
-The TSV (and the optional `--csv` file) is created at the start of the run and gets a row as soon as each card is processed, so it can be followed during a batch and an interrupted run keeps the rows done so far. The JSON records are stored in */output* (or the `--json_output` directory) and the Libris records are stored in a LanceDB in */libris_db*.
+## Apptainer (HPC)   
+
+This app can be run in a portable [Apptainer](https://apptainer.org/) container (recommended if using an HPC environment). The container can be configured and built by using the *ocr_container.def* definition file, like:    
+`apptainer build i2l_container.sif i2l_container.def`   
+and executed as:     
+`apptainer exec i2l.sif python main.py --img_zip=img/img_test.zip --backend=litellm --json_db=cards.db --csv=test.csv`
