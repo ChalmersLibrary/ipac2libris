@@ -46,24 +46,29 @@ ollama run qwen2.5vl:7b "Please print Hello world! to the screen"
 
 Copy *env_examples* to *.env* if you want to configure some of the runtime variables (or use the default values in the scripts).   
 
-VLM_MODEL - The VLM used when using the Ollama option      
-VLM_TEMPERATURE  - O is recommended, to avoid guessing   
-USE_TESSERACT - set to *true* to use Tesseract pre-VLM OCR     
-TESSERACT_CMD - Full path to Tesseract executionable, if not found automatically. full path to tesseract(.exe) if it is not found automatically, without quotes, i.e. *C:\Program Files\Tesseract-OCR\tesseract.exe*      
-TESSERACT_CACHE_DB - Name of Tesseract OCR cache database (incl. path). If left empty, the OCR cache is disabled    
-USE_VLMOCR - Set to true if using and alternative/extra VLM OCR step    
-VLMOCR_MODEL - Name of VLM OCR model    
-IMG_DIR - Path to directory containing the image cards    
-OUT_DIR - Path to directory to ho host output JSON files (if using that option)    
-LITELLM_BASE_URL - LiteLLM API endpoint URL   
-LITELLM_API_KEY - LiteLLM API key    
-LITELLM_VLM_MODEL - VLM used when using the LiteLLM      
-LITELLM_RESPONSE_FORMAT - Normally *json_schema*   
-LITELLM_TIMEOUT   
-LITELLM_TEMPERATURE - Normally *0* to avoid VLM guessing   
-LITELLM_MAX_TOKENS - Default *2000*    
-BATCH_PAUSE_EVERY - Pause batch job after every *n* iteration (default: *100*)   
-BATCH_PAUSE_SECONDS - Pause for *n* seconds (default: *30*)    
+| Variable | Description | Default |
+|---|---|---|
+| `VLM_MODEL` | VLM used with the Ollama backend | `qwen2.5vl:7b` |
+| `VLM_TEMPERATURE` | Ollama temperature; `0` is recommended, to avoid guessing and make runs repeatable | `0` |
+| `USE_TESSERACT` | `true` to run Tesseract OCR before the VLM step | `true` |
+| `TESSERACT_CMD` | Full path to the Tesseract executable, if it is not found automatically. Without quotes, e.g. `C:\Program Files\Tesseract-OCR\tesseract.exe` | *(found automatically)* |
+| `TESSERACT_CACHE_DB` | Tesseract OCR cache database (incl. path). Empty disables the cache | `ocr_only.db` |
+| `USE_VLMOCR` | `true` to add an alternative/extra VLM OCR step | `false` |
+| `VLMOCR_MODEL` | VLM OCR model for the Ollama backend | `richardyoung/olmocr2:7b-q8` |
+| `IMG_DIR` | Directory with the card images (overridden by `--img_dir` / `--img_zip`) | `img` |
+| `LITELLM_BASE_URL` | LiteLLM API endpoint URL | `http://localhost:4000` |
+| `LITELLM_API_KEY` | LiteLLM API key | *(empty)* |
+| `LITELLM_VLM_MODEL` | VLM used with the LiteLLM backend | `gpt-4o` |
+| `LITELLM_VLMOCR_MODEL` | VLM OCR model for the LiteLLM backend | same as `LITELLM_VLM_MODEL` |
+| `LITELLM_RESPONSE_FORMAT` | `json_schema`, `json_object` or `none`; normally `json_schema` | `json_schema` |
+| `LITELLM_TIMEOUT` | Seconds to wait for an API response before skipping the card | `60` |
+| `LITELLM_TEMPERATURE` | LiteLLM temperature; `0` is recommended, to avoid guessing and make runs repeatable | `0` |
+| `LITELLM_MAX_TOKENS` | Cap on the answer length; a cut-off answer is retried once. `0` = no cap | `2000` |
+| `LITELLM_ENABLE_THINKING` | `true` to let thinking models (e.g. Qwen3.x) think first; much slower | `false` |
+| `BATCH_PAUSE_EVERY` | Pause the batch after every *n* cards. `0` disables the pause | `100` |
+| `BATCH_PAUSE_SECONDS` | Length of the pause in seconds | `30` |
+
+`OUT_DIR` is no longer used; the JSON output directory is set with `--json_output` (or use `--json_db`).    
 
 ## Overview   
 
