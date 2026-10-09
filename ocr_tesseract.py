@@ -87,6 +87,13 @@ def tesseract_cache():
         _cache_connection = open_tesseract_cache(tesseract_cache_db)
     return _cache_connection
 
+def close_tesseract_cache():
+    # writes all changes into the database file (no leftover .wal), so it can be copied right after the run
+    global _cache_connection
+    if _cache_connection is not None:
+        _cache_connection.close()
+        _cache_connection = None
+
 def cached_tesseract_ocr(image_path):
     # Tesseract output is cached in a local duckdb (TESSERACT_CACHE_DB); delete the file after changing TESSERACT_OPTIONS
     if not tesseract_cache_db:

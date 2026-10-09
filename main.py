@@ -11,6 +11,8 @@ import zipfile
 import requests
 from dotenv import load_dotenv
 
+from ocr_tesseract import close_tesseract_cache
+
 load_dotenv()
 
 results_tsv = os.environ.get("RESULTS_TSV", "libris_results.tsv")
@@ -148,12 +150,13 @@ def iter_images(img_dir, img_zip=None):
                 os.remove(image_path)
 
 
-def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None, img_zip=None):
+def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None, img_zip=None, card_db=None):
     ocr, vlm_model = load_backend(backend)
     if libris_match:
         from libris_match import match_card
 
-    os.makedirs(out_dir, exist_ok=True)
+    if not card_db:
+        os.makedirs(out_dir, exist_ok=True)
     for i, (label, image_path) in enumerate(iter_images(img_dir, img_zip)):
         if i > 0 and batch_pause_every > 0 and batch_pause_seconds > 0 and i % batch_pause_every == 0:
             print(f"Processed {i} cards, pausing {batch_pause_seconds:g} seconds...")
@@ -173,9 +176,12 @@ def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None, 
             tsv.writerow((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR failed: {e}"))
             continue
 
-        out_path = os.path.join(out_dir, f"{name}.json")
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(card, f, indent=2, ensure_ascii=False)
+        if card_db:
+            card_db.write(name, image_path, card, vlm_model)
+        else:
+            out_path = os.path.join(out_dir, f"{name}.json")
+            with open(out_path, "w", encoding="utf-8") as f:
+                json.dump(card, f, indent=2, ensure_ascii=False)
 
         title = card.get("title") or card.get("main_heading") or ""
         year = card.get("year_of_publication") or ""
@@ -215,6 +221,9 @@ def parse_args():
                         help="Zip file with the input card images (*.jpeg), read instead of --img_dir (default: none)")
     parser.add_argument("--json_output", default="./output",
                         help="Directory for the per-card JSON files (default: ./output)")
+    parser.add_argument("--json_db",
+                        help="Write the card records to this DuckDB file (table cards, one row per card) instead of "
+                             "JSON files in --json_output (default: JSON files)")
     parser.add_argument("--csv",
                         help="Write selected card fields to this CSV file (default: no CSV)")
     parser.add_argument("--backend", choices=["ollama", "litellm"], default="ollama",
@@ -226,11 +235,19 @@ if __name__ == "__main__":
     args = parse_args()
     tsv = open_tsv()
     card_csv = open_csv(args.csv) if args.csv else None
+    card_db = None
+    if args.json_db:
+        from card_db import CardDB
+        card_db = CardDB(args.json_db)
     try:
-        process_images(args.img_dir, args.json_output, args.backend, args.libris_match, tsv, card_csv, args.img_zip)
+        process_images(args.img_dir, args.json_output, args.backend, args.libris_match, tsv, card_csv, args.img_zip, card_db)
     finally:
         tsv.close()
         print(f"\nWrote {tsv.count} rows to {tsv.path}")
         if card_csv:
             card_csv.close()
             print(f"Wrote {card_csv.count} rows to {card_csv.path}")
+        if card_db:
+            card_db.close()
+            print(f"Wrote {card_db.count} cards to {card_db.path}")
+        close_tesseract_cache()

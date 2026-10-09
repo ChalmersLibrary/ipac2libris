@@ -16,8 +16,9 @@ out/*
 libris_db/*
 !libris_db/.gitkeep
 libris_results.tsv
-ocr_only.db
-ocr_only.db.wal
+# DuckDB databases (Tesseract cache, card records) and their write-ahead logs
+*.db
+*.db.wal
 
 # macOS
 .DS_Store

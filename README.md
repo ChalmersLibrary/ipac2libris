@@ -95,6 +95,14 @@ Runs only the Tesseract step for all images in a zip file, in parallel, and stor
 
 To use the result, point `TESSERACT_CACHE_DB` at the database file when running *main.py*.   
 
+### card_db.py   
+
+With `--json_db=FILE`, *main.py* stores the card records in a DuckDB table `cards` instead of JSON files: one row per processed card, with `image_id`, `image_hash` (sha256), `vlm`, `created_at`, `error` (if the model's answer could not be parsed), one column per card field (from *catalog_card.py*; new fields get a column automatically) and the complete record in `card_json`. Re-running a card adds a new row, so earlier results are kept. The newest row per card:   
+
+```sql
+SELECT * FROM cards QUALIFY row_number() OVER (PARTITION BY image_id ORDER BY created_at DESC) = 1;
+```   
+
 ### ipac_litellm.py   
 
 Alternative route to Ollama, using an external LiteLLM API service for OCS and data extraction. No Libris matching, only JSON output.    
@@ -141,16 +149,17 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 
 ## CLI usage (batch)  
 
-`python main.py [--libris_match=0|1] [--img_dir=DIR | --img_zip=FILE] [--json_output=DIR] [--csv=FILE] [--backend=ollama|litellm]`   
+`python main.py [--libris_match=0|1] [--img_dir=DIR | --img_zip=FILE] [--json_output=DIR | --json_db=FILE] [--csv=FILE] [--backend=ollama|litellm]`   
 
 * `--libris_match` — `1` matches each card against Libris, `0` runs OCR only (default: `0`)
 * `--img_dir` — directory with the input card images (`*.jpeg`) (default: `IMG_DIR` from *.env*, else `img`)
 * `--img_zip` — read the card images (`*.jpeg`, also in subfolders) from this zip file instead of `--img_dir`, e.g. `--img_zip=img/1_100.zip`. Each image is extracted on its own to a temp folder (`TMPDIR`) and deleted after use, so only one extra file exists at a time   
 * `--json_output` — directory for the per-card JSON files (default: `./output`)
+* `--json_db` — write the card records to this DuckDB file instead of one JSON file per card in `--json_output` (see *card_db.py* above)
 * `--csv` — also write selected card fields (id, authors, editors, title, place_of_publication, year, edition, source, series, shelf, the card type flags as 0/1, confidence, review_reasons) to this CSV file (default: no CSV)
 * `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `litellm` (*ipac_litellm.py*) (default: `ollama`)
 
-Example: `python main.py --libris_match=0 --img_zip=img_tmp/1-100.zip --json_output=./output-260930 --csv=./output.csv --backend=litellm`   
+Example: `python main.py --libris_match=0 --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=litellm`   
 
 Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for VLM and prompt testing:       
 
