@@ -6,6 +6,12 @@ class IpacCatalogCard(BaseModel):
     injected into the extraction prompt verbatim (see field_instructions), so any rewording
     changes model behavior and should be re-verified against a few sample cards."""
 
+    heading: Optional[str] = Field(None, description=(
+            ' - always in the top left corner, underlined with a straight or dotted line, return only the underlined part as heading, '
+            'Sometimes it is the titel or author, in these cases it should be included in the title or author field,' \
+            'i.e. both heading and title/author should be included in the response, otherwise heading should be included as is, '
+            'include commas and dots as is'
+        ))
     authors: List[str] = Field(default_factory=list, description=(
         ' (surnames are often underlined and sometimes following the first name, "/" is often used '
         'to mark calling name, / should be removed in response), include commas and dots as is, '
@@ -46,6 +52,7 @@ class IpacCatalogCard(BaseModel):
         'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
         'This can also be follwed by square brackets, i.e. "[Stockholm]" that should be included in response. '
         'Can also be a similair code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
+        'It does not always have a leading square root symbol or contain digits, i.e. can be "Q". '
         'If shelf not found, return classification_code as shelf if present. If shelf or classification_code not found on the card, return null.'
     ))
     classification_code: Optional[str] = Field(None, description=(
