@@ -68,8 +68,7 @@ Copy *env_examples* to *.env* if you want to configure some of the runtime varia
 | `BATCH_PAUSE_EVERY` | Pause the batch after every *n* cards. `0` disables the pause | `100` |
 | `BATCH_PAUSE_SECONDS` | Length of the pause in seconds | `30` |
 
-`OUT_DIR` is no longer used; the JSON output directory is set with `--json_output` (or use `--json_db`).    
-
+   
 ## Overview   
 
 The app will look for scanned IPAC cards (images) in */img* and batch process them in two steps, using:   
