@@ -38,14 +38,14 @@ class IpacCatalogCard(BaseModel):
     ))
     format: List[str] = Field(default_factory=list, description=(
         ' - Example of formats are ["Br.", "Br", "(Br)", "(Br.)", "4:o", "8:o", "12:o", "Fol"], '
-        'sometimes handwritten'
+        'often handwritten'
     ))
     shelf: Optional[str] = Field(None, description=(
-        ' (often in the form of a square root symbol followed by digits and a hyphen and more digits, e.g. '
-        '"√" + "<digits>-<digits>", often preceded by a handwritten abbreviation, e.g. "br" or "hylla"), '
+        ' (often in the form of a handwritten square root symbol followed by digits, e.g. '
+        '"√" + "2023", sometimes preceded by a handwritten abbreviation, e.g. "br" or "hylla" or "fol") that should be included in response '
         'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
         'This can also be follwed by square brackets, i.e. "[Stockholm]" that should be included in response. '
-        'Can also be a code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
+        'Can also be a similair code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
         'If shelf not found, return classification_code as shelf if present. If shelf or classification_code not found on the card, return null.'
     ))
     classification_code: Optional[str] = Field(None, description=(
@@ -66,8 +66,6 @@ class IpacCatalogCard(BaseModel):
         'slashes ("/") or parentheses, eg. "=Paper. ...." or "serie: Papers - ....", please include the '
         'full string after "=" or "serie" in response (can include multiple ".")'
     ))
-    isbn: Optional[str] = None
-    subject_headings: List[str] = Field(default_factory=list, description=' (as a list if there are multiple)')
     reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:". Author name(s) or subject on top left is usually preceeded by "+")')
     notes: Optional[str] = None
     bottom_note: Optional[str] = Field(None, description=' (bottom center, usually an acronym, e.g. ["vb" or "kh"])')
