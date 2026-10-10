@@ -15,32 +15,40 @@ Proof of concept all-in-one app for extracting structured quality data from prev
 
 ## Installation
 
-Install Ollama (if needed, latest version for your o/s)   
+The Ollama instructions can be skipped if you want to run this using LiteLLM (or some other API service). Tesseract is mandatory.    
+
+**Install Ollama** (if needed, latest version for your o/s)   
  [download and installation instructions](https://ollama.com/download)  
 
-Start Ollama    
+**Start Ollama**    
 ```
 ollama serve 
 ```   
-Download the models to be used (selected, see below)   
+**Download the models to be used** (selected, see below)   
 ```
 ollama pull qwen2.5vl:7b  
 ollama pull richardyoung/olmocr2:7b-q8        
-ollama pull bge-m3      
 ```    
-Install required python packages    
+**Test Ollama**
+``` 
+ollama run qwen2.5vl:7b "Please print Hello world! to the screen"
+```  
+**Install required python packages**    
+
+Ollama (and Libris) option:    
 ```
-pip install ollama dotenv lancedb pyarrow rapidfuzz typing pydantic duckdb    
+pip install ollama dotenv lancedb pyarrow rapidfuzz typing requests pydantic duckdb    
 ```   
-Install Tesseract OCR Engine       
+LiteLLM (API) option:    
+```
+pip install dotenv typing pydantic requests duckdb    
+```   
+    
+**Install Tesseract OCR Engine**       
 [download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
 
 The Swedish language data (`swe`) is required; check with `tesseract --list-langs`. On Windows, use the [UB Mannheim installer](https://github.com/UB-Mannheim/tesseract/wiki) and tick Swedish under additional language data. The installer doesn't add Tesseract to PATH: the default install folders (`C:\Program Files\Tesseract-OCR` and, for a per-user install, `%LOCALAPPDATA%\Tesseract-OCR` or `%LOCALAPPDATA%\Programs\Tesseract-OCR`) are found automatically, otherwise set `TESSERACT_CMD` in *.env* to the full path of `tesseract.exe`.    
 
-Test Ollama
-``` 
-ollama run qwen2.5vl:7b "Please print Hello world! to the screen"
-```  
 
 ## Configuration   
 
@@ -104,7 +112,7 @@ It will attempt to extract the following fields and create a JSON record, used f
 - local shelf   
 - item(s) information  
 - notes     
-- type of card [monograph, serial, systematic, reference]   
+- type of card [monograph, serial, systematic, reference, offprint, article_reference, multipart]   
 
 It will also list the fields it could not read with certainty (`uncertain_fields`) and the fields that are handwritten on the card (`handwritten_fields`); `needs_review` is set when `uncertain_fields` is not empty.  
 
