@@ -1,4 +1,5 @@
 import argparse
+import concurrent.futures
 import csv
 import glob
 import json
@@ -127,15 +128,16 @@ def csv_row(name, card):
     return [name] + [csv_value(card.get(field)) for _, field in csv_fields]
 
 
-def iter_images(img_dir, img_zip=None):
-    """Yields (label, image_path) for each *.jpeg, from img_dir or, if given, from the zip file img_zip.
-    Zip members are extracted one at a time to a temp dir (TMPDIR) and deleted after use, to keep the file count low."""
+def iter_images(img_dir, img_zip=None, tmp_dir=None):
+    """Yields (label, image_path, is_temp) for each *.jpeg, from img_dir or, if given, from the zip file img_zip.
+    Zip members are extracted one at a time to tmp_dir (in TMPDIR); the caller deletes each one once its card
+    is done, to keep the file count low."""
     if not img_zip:
         for image_path in sorted(glob.glob(os.path.join(img_dir, "*.jpeg"))):
-            yield image_path, image_path
+            yield image_path, image_path, False
         return
 
-    with zipfile.ZipFile(img_zip) as zf, tempfile.TemporaryDirectory(prefix="ipac2libris_") as tmp_dir:
+    with zipfile.ZipFile(img_zip) as zf:
         # skip folders and the "__MACOSX/._name.jpeg" metadata files macOS adds to zips
         members = sorted((m for m in zf.namelist()
                           if m.lower().endswith(".jpeg") and not m.startswith("__MACOSX/")
@@ -145,71 +147,103 @@ def iter_images(img_dir, img_zip=None):
             image_path = os.path.join(tmp_dir, os.path.basename(member))
             with zf.open(member) as src, open(image_path, "wb") as dst:
                 shutil.copyfileobj(src, dst)
-            try:
-                yield f"{img_zip}:{member}", image_path
-            finally:
-                os.remove(image_path)
+            yield f"{img_zip}:{member}", image_path, True
 
 
-def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None, img_zip=None, card_db=None):
+def record_card(name, image_path, card, error, vlm_model, out_dir, libris_match, tsv, card_csv, card_db, match_card):
+    """Stores one card's result: JSON file or card DB, TSV row, CSV row and optional Libris match.
+    Always called from the main thread, so the files and databases are only written by one thread."""
+    if isinstance(error, requests.exceptions.Timeout):
+        print(f"  {name}: timeout, no response from the LLM API within the time limit, skipping card ({error})")
+        tsv.writerow((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR timed out: {error}"))
+        return
+    if error is not None:
+        print(f"  {name}: OCR failed: {error}")
+        tsv.writerow((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR failed: {error}"))
+        return
+
+    if card_db:
+        card_db.write(name, image_path, card, vlm_model)
+    else:
+        out_path = os.path.join(out_dir, f"{name}.json")
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(card, f, indent=2, ensure_ascii=False)
+
+    title = card.get("title") or card.get("main_heading") or ""
+    year = card.get("year_of_publication") or ""
+    monograph_card = card.get("monograph_card", "")
+    card_vlm = card.get("vlm", vlm_model)
+
+    if card.get("error"):
+        tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"OCR returned no parseable JSON: {card.get('raw', '')[:200]}"))
+        return
+
+    if card_csv:
+        card_csv.writerow(csv_row(name, card))
+
+    if not libris_match:
+        tsv.writerow((name, title, year, monograph_card, card_vlm, "Not matched", "", "", "", "Libris matching disabled"))
+        return
+
+    try:
+        match_result = match_card(card)
+    except Exception as e:
+        print(f"  {name}: Libris match failed: {e}")
+        tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"Libris match failed: {e}"))
+        return
+
+    result_label, citation, libris_id, score, notes = describe_match(match_result)
+    print(f"  {name}: {result_label}: {citation}")
+    tsv.writerow((name, title, year, monograph_card, card_vlm, result_label, citation, libris_id, score, notes))
+
+
+def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None, img_zip=None, card_db=None, workers=1):
     ocr, vlm_model = load_backend(backend)
+    match_card = None
     if libris_match:
         from libris_match import match_card
 
     if not card_db:
         os.makedirs(out_dir, exist_ok=True)
-    for i, (label, image_path) in enumerate(iter_images(img_dir, img_zip)):
-        if i > 0 and batch_pause_every > 0 and batch_pause_seconds > 0 and i % batch_pause_every == 0:
-            print(f"Processed {i} cards, pausing {batch_pause_seconds:g} seconds...")
-            time.sleep(batch_pause_seconds)
 
-        name = os.path.splitext(os.path.basename(image_path))[0]
-        print(f"Processing {label}...")
+    # Only the OCR/VLM call runs in the worker threads; results are recorded here, in the main thread.
+    # At most 2 x workers cards are in flight, so a zip isn't extracted all at once.
+    pending = {}  # future -> (name, image_path, is_temp)
 
+    def record_done(wait_for):
+        done, _ = concurrent.futures.wait(pending, return_when=wait_for)
+        for future in done:
+            name, image_path, is_temp = pending.pop(future)
+            error = future.exception()
+            card = None if error else future.result()
+            record_card(name, image_path, card, error, vlm_model, out_dir, libris_match, tsv, card_csv, card_db, match_card)
+            if is_temp:
+                os.remove(image_path)
+
+    with tempfile.TemporaryDirectory(prefix="ipac2libris_") as tmp_dir:
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
         try:
-            card = ocr(image_path)
-        except requests.exceptions.Timeout as e:
-            print(f"  Timeout: no response from the LLM API within the time limit, skipping to next card ({e})")
-            tsv.writerow((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR timed out: {e}"))
-            continue
-        except Exception as e:
-            print(f"  OCR failed: {e}")
-            tsv.writerow((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR failed: {e}"))
-            continue
+            for i, (label, image_path, is_temp) in enumerate(iter_images(img_dir, img_zip, tmp_dir)):
+                if i > 0 and batch_pause_every > 0 and batch_pause_seconds > 0 and i % batch_pause_every == 0:
+                    print(f"Submitted {i} cards, pausing {batch_pause_seconds:g} seconds...")
+                    time.sleep(batch_pause_seconds)
+                while len(pending) >= 2 * workers:
+                    record_done(concurrent.futures.FIRST_COMPLETED)
 
-        if card_db:
-            card_db.write(name, image_path, card, vlm_model)
-        else:
-            out_path = os.path.join(out_dir, f"{name}.json")
-            with open(out_path, "w", encoding="utf-8") as f:
-                json.dump(card, f, indent=2, ensure_ascii=False)
+                name = os.path.splitext(os.path.basename(image_path))[0]
+                print(f"Processing {label}...")
+                pending[pool.submit(ocr, image_path)] = (name, image_path, is_temp)
 
-        title = card.get("title") or card.get("main_heading") or ""
-        year = card.get("year_of_publication") or ""
-        monograph_card = card.get("monograph_card", "")
-        card_vlm = card.get("vlm", vlm_model)
-
-        if card.get("error"):
-            tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"OCR returned no parseable JSON: {card.get('raw', '')[:200]}"))
-            continue
-
-        if card_csv:
-            card_csv.writerow(csv_row(name, card))
-
-        if not libris_match:
-            tsv.writerow((name, title, year, monograph_card, card_vlm, "Not matched", "", "", "", "Libris matching disabled"))
-            continue
-
-        try:
-            match_result = match_card(card)
-        except Exception as e:
-            print(f"  Libris match failed: {e}")
-            tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"Libris match failed: {e}"))
-            continue
-
-        result_label, citation, libris_id, score, notes = describe_match(match_result)
-        print(f"  {result_label}: {citation}")
-        tsv.writerow((name, title, year, monograph_card, card_vlm, result_label, citation, libris_id, score, notes))
+            while pending:
+                record_done(concurrent.futures.FIRST_COMPLETED)
+        finally:
+            # on Ctrl+C or an error: drop the queued cards, wait for the ones already being processed,
+            # and still record those that finished, so their work isn't lost
+            pool.shutdown(wait=True, cancel_futures=True)
+            for future in [f for f in pending if f.cancelled()]:
+                pending.pop(future)
+            if pending:
+                record_done(concurrent.futures.ALL_COMPLETED)
 
 
 def parse_args():
@@ -227,6 +261,8 @@ def parse_args():
                              "JSON files in --json_output (default: JSON files)")
     parser.add_argument("--csv",
                         help="Write selected card fields to this CSV file (default: no CSV)")
+    parser.add_argument("--workers", type=int, default=1,
+                        help="Number of cards sent to the OCR/VLM backend in parallel (default: 1)")
     parser.add_argument("--backend", choices=["ollama", "litellm"], default="ollama",
                         help="OCR/VLM backend (default: ollama)")
     return parser.parse_args()
@@ -241,7 +277,7 @@ if __name__ == "__main__":
         from card_db import CardDB
         card_db = CardDB(args.json_db)
     try:
-        process_images(args.img_dir, args.json_output, args.backend, args.libris_match, tsv, card_csv, args.img_zip, card_db)
+        process_images(args.img_dir, args.json_output, args.backend, args.libris_match, tsv, card_csv, args.img_zip, card_db, args.workers)
     finally:
         tsv.close()
         print(f"\nWrote {tsv.count} rows to {tsv.path}")

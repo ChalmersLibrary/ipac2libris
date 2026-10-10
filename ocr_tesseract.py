@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -80,6 +81,9 @@ def cache_store(connection, hash_value, image_name, text):
                        [hash_value, image_name, text])
 
 _cache_connection = None
+# main.py --workers calls cached_tesseract_ocr from several threads; a DuckDB connection mustn't be used
+# by two threads at once, so every use of it goes through this lock (Tesseract itself runs outside it)
+_cache_lock = threading.Lock()
 
 def tesseract_cache():
     global _cache_connection
@@ -90,9 +94,10 @@ def tesseract_cache():
 def close_tesseract_cache():
     # writes all changes into the database file (no leftover .wal), so it can be copied right after the run
     global _cache_connection
-    if _cache_connection is not None:
-        _cache_connection.close()
-        _cache_connection = None
+    with _cache_lock:
+        if _cache_connection is not None:
+            _cache_connection.close()
+            _cache_connection = None
 
 def cached_tesseract_ocr(image_path):
     # Tesseract output is cached in a local duckdb (TESSERACT_CACHE_DB); delete the file after changing TESSERACT_OPTIONS
@@ -100,8 +105,10 @@ def cached_tesseract_ocr(image_path):
         return tesseract_ocr(image_path)
     with open(image_path, "rb") as f:
         hash_value = image_hash(f.read())
-    text = cache_lookup(tesseract_cache(), hash_value)
+    with _cache_lock:
+        text = cache_lookup(tesseract_cache(), hash_value)
     if text is None:
         text = tesseract_ocr(image_path)
-        cache_store(tesseract_cache(), hash_value, os.path.splitext(os.path.basename(image_path))[0], text)
+        with _cache_lock:
+            cache_store(tesseract_cache(), hash_value, os.path.splitext(os.path.basename(image_path))[0], text)
     return text
