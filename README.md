@@ -1,6 +1,6 @@
 # ipac2libris   
 
-App for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) and matching them with existing records in the national library catalog [Libris](https://libris.kb.se/en). Mainly for local testing and prompt evaluation etc. (see *Known limitations* below), but should be possible to upscale.    
+App for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) for matching with existing records in the national library catalog [Libris](https://libris.kb.se/en).   
 
 ## Requirements    
 
@@ -104,7 +104,7 @@ It will attempt to extract the following fields and create a JSON record, used f
 - local shelf   
 - item(s) information  
 - notes     
-- type of card [monograph, serial, systematic, reference]   
+- type of card [monograph, serial, systematic, reference, offprint, article, multipart]   
 
 It will also list the fields it could not read with certainty (`uncertain_fields`) and the fields that are handwritten on the card (`handwritten_fields`); `needs_review` is set when `uncertain_fields` is not empty.  
 
