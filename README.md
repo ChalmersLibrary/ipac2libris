@@ -1,6 +1,6 @@
 # ipac2libris   
 
-Proof of concept all-in-one app for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) and matching them with existing records in the national library catalog [Libris](https://libris.kb.se/en). Mainly for local testing and prompt evaluation etc. (see *Known limitations* below), but should be possible to upscale.    
+App for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) and matching them with existing records in the national library catalog [Libris](https://libris.kb.se/en). Mainly for local testing and prompt evaluation etc. (see *Known limitations* below), but should be possible to upscale.    
 
 ## Requirements    
 
@@ -134,11 +134,11 @@ With `--json_db=FILE`, *main.py* stores the card records in a DuckDB table `card
 ```sql
 SELECT * FROM cards QUALIFY row_number() OVER (PARTITION BY image_id ORDER BY created_at DESC) = 1;
 ```   
-
+    
 ### throughput_test.py   
 
 Measures how the LiteLLM server's throughput scales with the number of parallel requests, using the normal `litellm_ocr()` and the settings in *.env*, without writing any pipeline output: `python throughput_test.py [--img_dir img_tmp] [--cards 24] [--concurrency 1,2,4,8]`. Use it to choose `--workers`.   
-
+    
 ### download_images.py   
 
 Helper utility for batch downloading IPAC images (jpeg) to local storage, using a given range of id:s. See the actual script for more documentation and available parameters.   
@@ -154,7 +154,7 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 * `--json_output` — directory for the per-card JSON files (default: `./output`)
 * `--json_db` — write the card records to this DuckDB file instead of one JSON file per card in `--json_output` (see *card_db.py* above)
 * `--csv` — also write selected card fields (id, authors, editors, title, place_of_publication, year, edition, source, series, shelf, the card type flags as 0/1, needs_review, uncertain_fields, handwritten_fields) to this CSV file (default: no CSV)
-* `--workers` — number of cards sent to the OCR/VLM backend in parallel (default: `1`). Only the API calls run in parallel; results are written by one thread. On the shared LiteLLM server, 8 gave ~6.6x the throughput of 1 with each card only ~18% slower, while 16 added little more (see *throughput_test.py*)
+* `--workers` — number of cards sent to the OCR/VLM backend in parallel (default: `1`). Only the API calls run in parallel; results are written by one thread. (see *throughput_test.py*)
 * `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `litellm` (*ipac_litellm.py*) (default: `ollama`)
 
 Example: `python main.py --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=litellm`   
@@ -163,7 +163,7 @@ Single cards (images) can also be OCR'd and analyzed with JSON output written to
 
 `python ipac_hybrid.py <image_path>`  
 *or*   
-`python ipac_litellm.py <image_path>` 
+`python ipac_litellm.py <image_path>`  
 
 
 ## Apptainer (HPC)   
