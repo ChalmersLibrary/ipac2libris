@@ -7,20 +7,20 @@ class IpacCatalogCard(BaseModel):
     changes model behavior and should be re-verified against a few sample cards."""
 
     heading: Optional[str] = Field(None, description=(
-            ' - always in the top left corner, underlined with a straight or dotted line, return only the underlined part as heading, '
-            'Sometimes it is the titel or author, in these cases it should be included in the title or author field,' \
-            'i.e. both heading and title/author should be included in the response, otherwise heading should be included as is, '
-            'include commas and dots as is'
-        ))
+        ' - the first line in the top left corner, usually underlined with a straight or dotted handwritten line, '
+        'often an author name, a title or a subject word. Always return it here, '
+        'even if the same text is also returned as authors or title (then return it in both fields). '
+        'Include commas, dots and a leading "+" as is, but only the underlined part. If there is no such line, return null'
+    ))
     authors: List[str] = Field(default_factory=list, description=(
         ' (surnames are often underlined and sometimes following the first name, "/" is often used '
         'to mark calling name, / should be removed in response), include commas and dots as is, '
-        'multiple authors are usually seaparated with "&" or "and" or "och", return multiple as a list'
+        'multiple authors are usually separated with "&" or "and" or "och", return multiple as a list'
     ))
     editors: List[str] = Field(default_factory=list, description=(
-        ' (usually preceded by "ed" or "ed." or "red." or "redaktör" or "editor") and in the form '
-        '"firstname lastname" (if possible to determine, otherwise return as is) '
-        ' if authors are present, editors could be omitted in response'
+        ' (usually preceded by "ed" or "ed." or "red." or "Ed. by"or "redaktör" or "editor") and in the form "firstname lastname" '
+        ' Can be located after the title, i.e. "title / ed. by editorname" or "title. Ed. by editorname" or "title / red. editorname" or "title. Redaktör editorname", '
+        'If not possible to determine first and last name, return as is) '
     ))
     title: Optional[str] = Field(None, description=(
         ' - usually the line below authors, should never start with "=" (then it is a series title instead), '
@@ -41,6 +41,8 @@ class IpacCatalogCard(BaseModel):
     ))
     edition: Optional[str] = Field(None, description=(
         ' - usually numeric and followed by "uppl." or "uppl" or "upplaga" or "edition" or "ed." or "ed" or "utgåva" or "utg"'
+        'Do not confuse with "Ed. by" or "edited " which indicates an Editor and should be returned as Editors, not an edition., '
+        ' If edition is not found, return null'
     ))
     format: List[str] = Field(default_factory=list, description=(
         ' - Example of formats are ["Br.", "Br", "(Br)", "(Br.)", "4:o", "8:o", "12:o", "Fol"], '
@@ -48,11 +50,12 @@ class IpacCatalogCard(BaseModel):
     ))
     shelf: Optional[str] = Field(None, description=(
         ' (often in the form of a handwritten square root symbol followed by digits, e.g. '
-        '"√" + "2023", sometimes preceded by a handwritten abbreviation, e.g. "br" or "hylla" or "fol") that should be included in response '
+        '"√" + "2023", sometimes preceded by a handwritten abbreviation, e.g. "Br." or "hylla" or "Fol.") that should be included in response '
         'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
         'This can also be follwed by square brackets, i.e. "[Stockholm]" that should be included in response. '
         'Can also be a similair code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
         'It does not always have a leading square root symbol or contain digits, i.e. can be "Q". '
+        'The whole string should be returned as is, including any abbreviations - like "Br." - and spaces or square brackets. '
         'If shelf not found, return classification_code as shelf if present. If shelf or classification_code not found on the card, return null.'
     ))
     classification_code: Optional[str] = Field(None, description=(
@@ -71,7 +74,7 @@ class IpacCatalogCard(BaseModel):
     series: Optional[str] = Field(None, description=(
         ' - often preceded by "=" or "serie" (should not be included in response), can be enclosed in '
         'slashes ("/") or parentheses, eg. "=Paper. ...." or "serie: Papers - ....", please include the '
-        'full string after "=" or "serie" in response (can include multiple ".")'
+        'full string after "=" or "serie" in response (can include multiple "." and also information such as "Bd" or "Bd" or "Vol" or "Vol." followed by numbers, e.g. "Bd 1-2" when adjacent to the series title, even on a new line), '
     ))
     reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:". Author name(s) or subject on top left is usually preceeded by "+")')
     notes: Optional[str] = None
@@ -81,7 +84,9 @@ class IpacCatalogCard(BaseModel):
         'usually in the top right corner, '
         '(otherwise return false)'
     ))
-    reference_card: bool = Field(False, description=', true or false, return true if reference has a value, otherwise return false')
+    reference_card: bool = Field(False, description=(
+        ', true or false, return true if reference has a value or if the heading is preceded by "+", otherwise return false'
+    ))
     offprint_card: bool = Field(False, description=(
             ', true or false, return true if the card describes an offprint (source usually indicated by "Ur:" or "ur:" '
             'followed by a source_publication), otherwise return false'
@@ -103,17 +108,23 @@ class IpacCatalogCard(BaseModel):
     monograph_card: bool = Field(False, description=(
         ', true or false, return true if all the previous are false (multipart_work_card excluded, could be true in this case) and the card has a title and author/editor, otherwise return false. Return 0 if the card is a reference card, serial publication card, or multipart work card'
     ))
-    needs_review: bool = Field(False, description=(
-        ' (true/false — set true if you are uncertain about any part of the transcription and/or overall '
-        'confidence is classified as low)'
+    uncertain_fields: List[str] = Field(default_factory=list, description=(
+        ' (list the names of every field above, exactly as written above, whose value you could not read with '
+        'certainty: e.g. smudged, faint, partly hidden, ambiguous handwriting, or a value you had to guess. '
+        'Check each field you filled in; an empty list means you are certain of every value, '
+        'e.g. ["shelf", "items"])'
     ))
-    review_reasons: List[str] = Field(default_factory=list, description=(
-        ' (a list of specific reasons if needs_review is true, e.g. ["ambiguous call numbers","author name '
-        'unclear", "possible smudge on year", "handwriting difficult to read"])'
+    handwritten_fields: List[str] = Field(default_factory=list, description=(
+        ' (list the names of every field above, exactly as written above, whose value is handwritten on the card '
+        'rather than typed, e.g. ["shelf", "classification_code"])'
     ))
-    confidence: Optional[str] = Field(None, description=' (overall confidence as "high", "medium", or "low")')
 
-QUALITY_FIELDS = ("needs_review", "review_reasons", "confidence")
+QUALITY_FIELDS = ("uncertain_fields", "handwritten_fields")
+
+def add_review_flag(card):
+    # needs_review is set in code rather than asked for: the models said "high confidence" and "no review" on every card
+    card["needs_review"] = bool(card.get("uncertain_fields"))
+    return card
 
 def field_instructions(fields):
     lines = []

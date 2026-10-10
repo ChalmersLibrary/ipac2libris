@@ -44,8 +44,9 @@ csv_fields = [
     ("offprint", "offprint_card"),
     ("serial_publication", "serial_publication_card"),
     ("multipart_work", "multipart_work_card"),
-    ("confidence", "confidence"),
-    ("review_reasons", "review_reasons"),
+    ("needs_review", "needs_review"),
+    ("uncertain_fields", "uncertain_fields"),
+    ("handwritten_fields", "handwritten_fields"),
 ]
 
 def csv_value(value):

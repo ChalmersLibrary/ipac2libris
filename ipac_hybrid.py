@@ -5,7 +5,7 @@ import json
 import sys
 from dotenv import load_dotenv
 
-from catalog_card import IpacCatalogCard, QUALITY_FIELDS, field_instructions
+from catalog_card import IpacCatalogCard, QUALITY_FIELDS, add_review_flag, field_instructions
 from ocr_tesseract import cached_tesseract_ocr
 
 load_dotenv()
@@ -102,7 +102,7 @@ Return as JSON only, no explanation."""
         text = text.strip()
 
     try:
-        result = IpacCatalogCard.model_validate_json(text).model_dump()
+        result = add_review_flag(IpacCatalogCard.model_validate_json(text).model_dump())
         result["vlm"] = vlm_model
         return result
     except (json.JSONDecodeError, ValueError) as e:

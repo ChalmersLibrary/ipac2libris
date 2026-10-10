@@ -24,6 +24,8 @@ def duckdb_type(annotation):
 
 
 CARD_COLUMNS = {name: duckdb_type(field.annotation) for name, field in IpacCatalogCard.model_fields.items()}
+# set in code by catalog_card.add_review_flag, not a model field
+CARD_COLUMNS["needs_review"] = "BOOLEAN"
 
 
 class CardDB:

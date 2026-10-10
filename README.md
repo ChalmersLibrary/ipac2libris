@@ -8,7 +8,7 @@ Proof of concept all-in-one app for extracting structured quality data from prev
 * [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed)  
 *or*  
 * Access to a [LiteLLM API Chatbot](https://docs.litellm.ai/docs/) (alternative to Ollama, see below)     
-* VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b), [qwen3.6-35B](https://huggingface.co/RedHatAI/Qwen3.6-35B-A3B-NVFP4) and [olmocr2:7b-q8](https://ollama.com/richardyoung/olmocr2:7b-q8) (for enhanced OCR)    
+* VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b), [qwen3.6-35B](https://huggingface.co/RedHatAI/Qwen3.6-35B-A3B-NVFP4), [gemma-4-31B-it-NVFP4](https://huggingface.co/RedHatAI/gemma-4-31B-it-NVFP4) and [olmocr2:7b-q8](https://ollama.com/richardyoung/olmocr2:7b-q8) (for enhanced OCR)    
 * [Tesseract OCR Engine](https://github.com/tesseract-ocr/tesseract)    
 * A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU *or* access to an API Chatbot (see below)    
 * [Apptainer](https://apptainer.org/) portable container (if running in an HPC cluster, see below)    
@@ -106,7 +106,7 @@ It will attempt to extract the following fields and create a JSON record, used f
 - notes     
 - type of card [monograph, serial, systematic, reference]   
 
-It will also try and provide information on confidence and possible reasons for manual review.  
+It will also list the fields it could not read with certainty (`uncertain_fields`) and the fields that are handwritten on the card (`handwritten_fields`); `needs_review` is set when `uncertain_fields` is not empty.  
 
 ### ipac_litellm.py   
 
@@ -149,7 +149,7 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 * `--img_zip` — read the card images (`*.jpeg`, also in subfolders) from this zip file instead of `--img_dir`, e.g. `--img_zip=img/1_100.zip`. Each image is extracted on its own to a temp folder (`TMPDIR`) and deleted after use, so only one extra file exists at a time   
 * `--json_output` — directory for the per-card JSON files (default: `./output`)
 * `--json_db` — write the card records to this DuckDB file instead of one JSON file per card in `--json_output` (see *card_db.py* above)
-* `--csv` — also write selected card fields (id, authors, editors, title, place_of_publication, year, edition, source, series, shelf, the card type flags as 0/1, confidence, review_reasons) to this CSV file (default: no CSV)
+* `--csv` — also write selected card fields (id, authors, editors, title, place_of_publication, year, edition, source, series, shelf, the card type flags as 0/1, needs_review, uncertain_fields, handwritten_fields) to this CSV file (default: no CSV)
 * `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `litellm` (*ipac_litellm.py*) (default: `ollama`)
 
 Example: `python main.py --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=litellm`   
