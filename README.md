@@ -137,8 +137,8 @@ SELECT * FROM cards QUALIFY row_number() OVER (PARTITION BY image_id ORDER BY cr
     
 ### throughput_test.py   
 
-Measures how the LiteLLM server's throughput scales with the number of parallel requests, using the normal `litellm_ocr()` and the settings in *.env*, without writing any pipeline output. Use this to help choosing  `--workers`.    
-Use:    
+Measures how the LiteLLM server's throughput scales with the number of parallel requests, using the normal `litellm_ocr()` and the settings in *.env*, without writing any pipeline output. Use this to help choosing  `--workers`. See script for doc and options.       
+      
  `python throughput_test.py [--img_dir img_tmp] [--cards 24] [--concurrency 1,2,4,8]`.     
     
 ### download_images.py   
