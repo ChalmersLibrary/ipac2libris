@@ -15,40 +15,32 @@ Proof of concept all-in-one app for extracting structured quality data from prev
 
 ## Installation
 
-The Ollama instructions can be skipped if you want to run this using LiteLLM (or some other API service). Tesseract is mandatory.    
-
-**Install Ollama** (if needed, latest version for your o/s)   
+Install Ollama (if needed, latest version for your o/s)   
  [download and installation instructions](https://ollama.com/download)  
 
-**Start Ollama**    
+Start Ollama    
 ```
 ollama serve 
 ```   
-**Download the models to be used** (selected, see below)   
+Download the models to be used (selected, see below)   
 ```
 ollama pull qwen2.5vl:7b  
 ollama pull richardyoung/olmocr2:7b-q8        
+ollama pull bge-m3      
 ```    
-**Test Ollama**
-``` 
-ollama run qwen2.5vl:7b "Please print Hello world! to the screen"
-```  
-**Install required python packages**    
-
-Ollama (and Libris) option:    
+Install required python packages    
 ```
-pip install ollama dotenv lancedb pyarrow rapidfuzz typing requests pydantic duckdb    
+pip install ollama dotenv lancedb pyarrow rapidfuzz typing pydantic duckdb    
 ```   
-LiteLLM (API) option:    
-```
-pip install dotenv typing pydantic requests duckdb    
-```   
-    
-**Install Tesseract OCR Engine**       
+Install Tesseract OCR Engine       
 [download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
 
 The Swedish language data (`swe`) is required; check with `tesseract --list-langs`. On Windows, use the [UB Mannheim installer](https://github.com/UB-Mannheim/tesseract/wiki) and tick Swedish under additional language data. The installer doesn't add Tesseract to PATH: the default install folders (`C:\Program Files\Tesseract-OCR` and, for a per-user install, `%LOCALAPPDATA%\Tesseract-OCR` or `%LOCALAPPDATA%\Programs\Tesseract-OCR`) are found automatically, otherwise set `TESSERACT_CMD` in *.env* to the full path of `tesseract.exe`.    
 
+Test Ollama
+``` 
+ollama run qwen2.5vl:7b "Please print Hello world! to the screen"
+```  
 
 ## Configuration   
 
@@ -112,7 +104,7 @@ It will attempt to extract the following fields and create a JSON record, used f
 - local shelf   
 - item(s) information  
 - notes     
-- type of card [monograph, serial, systematic, reference, offprint, article_reference, multipart]   
+- type of card [monograph, serial, systematic, reference]   
 
 It will also list the fields it could not read with certainty (`uncertain_fields`) and the fields that are handwritten on the card (`handwritten_fields`); `needs_review` is set when `uncertain_fields` is not empty.  
 
@@ -142,7 +134,11 @@ With `--json_db=FILE`, *main.py* stores the card records in a DuckDB table `card
 ```sql
 SELECT * FROM cards QUALIFY row_number() OVER (PARTITION BY image_id ORDER BY created_at DESC) = 1;
 ```   
+    
+### throughput_test.py   
 
+Measures how the LiteLLM server's throughput scales with the number of parallel requests, using the normal `litellm_ocr()` and the settings in *.env*, without writing any pipeline output: `python throughput_test.py [--img_dir img_tmp] [--cards 24] [--concurrency 1,2,4,8]`. Use it to choose `--workers`.   
+    
 ### download_images.py   
 
 Helper utility for batch downloading IPAC images (jpeg) to local storage, using a given range of id:s. See the actual script for more documentation and available parameters.   
@@ -150,7 +146,7 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 
 ## CLI usage (batch)  
 
-`python main.py [--libris_match=0|1] [--img_dir=DIR | --img_zip=FILE] [--json_output=DIR | --json_db=FILE] [--csv=FILE] [--backend=ollama|litellm]`   
+`python main.py [--libris_match=0|1] [--img_dir=DIR | --img_zip=FILE] [--json_output=DIR | --json_db=FILE] [--csv=FILE] [--workers=N] [--backend=ollama|litellm]`   
 
 * `--libris_match` — `1` matches each card against Libris, `0` runs OCR only (default: `0`)
 * `--img_dir` — directory with the input card images (`*.jpeg`) (default: `IMG_DIR` from *.env*, else `img`)
@@ -158,6 +154,7 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 * `--json_output` — directory for the per-card JSON files (default: `./output`)
 * `--json_db` — write the card records to this DuckDB file instead of one JSON file per card in `--json_output` (see *card_db.py* above)
 * `--csv` — also write selected card fields (id, authors, editors, title, place_of_publication, year, edition, source, series, shelf, the card type flags as 0/1, needs_review, uncertain_fields, handwritten_fields) to this CSV file (default: no CSV)
+* `--workers` — number of cards sent to the OCR/VLM backend in parallel (default: `1`). Only the API calls run in parallel; results are written by one thread. (see *throughput_test.py*)
 * `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `litellm` (*ipac_litellm.py*) (default: `ollama`)
 
 Example: `python main.py --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=litellm`   
