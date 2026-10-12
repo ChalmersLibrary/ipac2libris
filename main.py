@@ -84,9 +84,9 @@ def describe_match(match_result):
 
 
 def load_backend(backend):
-    if backend == "litellm":
-        from ipac_litellm import litellm_ocr, vlm_model
-        return litellm_ocr, vlm_model
+    if backend == "vllm":
+        from ipac_vllm import vllm_ocr, vlm_model
+        return vllm_ocr, vlm_model
     from ipac_hybrid import ollama_ocr, vlm_model
     return ollama_ocr, vlm_model
 
@@ -263,7 +263,7 @@ def parse_args():
                         help="Write selected card fields to this CSV file (default: no CSV)")
     parser.add_argument("--workers", type=int, default=1,
                         help="Number of cards sent to the OCR/VLM backend in parallel (default: 1)")
-    parser.add_argument("--backend", choices=["ollama", "litellm"], default="ollama",
+    parser.add_argument("--backend", choices=["ollama", "vllm"], default="ollama",
                         help="OCR/VLM backend (default: ollama)")
     return parser.parse_args()
 

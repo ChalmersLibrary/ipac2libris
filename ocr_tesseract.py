@@ -1,4 +1,4 @@
-"""Tesseract OCR of the typed text on a card, shared by ipac_litellm.py and ipac_hybrid.py.
+"""Tesseract OCR of the typed text on a card, shared by ipac_vllm.py and ipac_hybrid.py.
 
 The output is cached in a local duckdb (TESSERACT_CACHE_DB, default ocr_only.db), keyed by the
 image file's sha256, so each image only goes through Tesseract once.

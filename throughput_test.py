@@ -1,7 +1,7 @@
-"""Measures how the LiteLLM server's throughput scales with the number of parallel requests.
+"""Measures how the vLLM server's throughput scales with the number of parallel requests.
 
 Sends the same cards at each concurrency level (default 1, 2, 4, 8 requests at a time) through the normal
-litellm_ocr() with the settings in .env, and reports cards per minute, time per card and errors per level.
+vllm_ocr() with the settings in .env, and reports cards per minute, time per card and errors per level.
 Nothing is written to the output files or databases of the pipeline.
 
     python throughput_test.py [--img_dir img_tmp] [--cards 24] [--concurrency 1,2,4,8]
@@ -16,7 +16,7 @@ import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-import ipac_litellm
+import ipac_vllm
 from ocr_tesseract import tesseract_ocr
 
 
@@ -25,7 +25,7 @@ def run_card(image_path):
     try:
         # no redirect_stdout here: it swaps sys.stdout for the whole process, so threads would restore each
         # other's buffers and the table would end up printed into one of them
-        result = ipac_litellm.litellm_ocr(image_path)
+        result = ipac_vllm.vllm_ocr(image_path)
         error = result.get("error")
     except Exception as e:
         error = type(e).__name__
@@ -33,7 +33,7 @@ def run_card(image_path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Measure LiteLLM throughput at different numbers of parallel requests.")
+    parser = argparse.ArgumentParser(description="Measure vLLM throughput at different numbers of parallel requests.")
     parser.add_argument("--img_dir", default="img_tmp", help="Directory with card images (*.jpeg) (default: img_tmp)")
     parser.add_argument("--cards", type=int, default=24, help="Cards per concurrency level (default: 24)")
     parser.add_argument("--concurrency", default="1,2,4,8", help="Comma-separated concurrency levels (default: 1,2,4,8)")
@@ -41,15 +41,15 @@ def main():
 
     image_paths = sorted(glob.glob(os.path.join(args.img_dir, "*.jpeg")))[:args.cards]
     levels = [int(c) for c in args.concurrency.split(",")]
-    print(f"Model: {ipac_litellm.vlm_model} | VLMOCR: {ipac_litellm.use_vlmocr} | Tesseract: {ipac_litellm.use_tesseract} "
+    print(f"Model: {ipac_vllm.vlm_model} | VLMOCR: {ipac_vllm.use_vlmocr} | Tesseract: {ipac_vllm.use_tesseract} "
           f"| {len(image_paths)} cards per level")
 
-    if ipac_litellm.use_tesseract:
+    if ipac_vllm.use_tesseract:
         # Tesseract once per card up front, in this thread: keeps its CPU time out of the measurement, and the
         # cache's DuckDB connection mustn't be used from several threads
         print("Running Tesseract on the cards first...")
         texts = {path: tesseract_ocr(path) for path in image_paths}
-        ipac_litellm.cached_tesseract_ocr = texts.__getitem__
+        ipac_vllm.cached_tesseract_ocr = texts.__getitem__
 
     print("Warm-up call...")
     run_card(image_paths[0])

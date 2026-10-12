@@ -7,7 +7,7 @@ App for extracting structured quality data from previously scanned library cards
 * Python (>3.9) with required packages (see below)      
 * [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed)  
 *or*  
-* Access to a [LiteLLM API Chatbot](https://docs.litellm.ai/docs/) (or ***vLLM***, see below)     
+* Access to a **vLM** or another API service, such as [LiteLLM API Chatbot](https://docs.litellm.ai/docs/)        
 * VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b), [qwen3.6-35B](https://huggingface.co/RedHatAI/Qwen3.6-35B-A3B-NVFP4), [gemma-4-31B-it-NVFP4](https://huggingface.co/RedHatAI/gemma-4-31B-it-NVFP4) and [olmocr2:7b-q8](https://ollama.com/richardyoung/olmocr2:7b-q8) (for enhanced OCR)    
 * [Tesseract OCR Engine](https://github.com/tesseract-ocr/tesseract)    
 * A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU *or* access to an API Chatbot (see below)    
@@ -56,15 +56,15 @@ Copy *env_examples* to *.env* if you want to configure some of the runtime varia
 | `USE_VLMOCR` | `true` to add an alternative/extra VLM OCR step | `false` |
 | `VLMOCR_MODEL` | VLM OCR model for the Ollama backend | `richardyoung/olmocr2:7b-q8` |
 | `IMG_DIR` | Directory with the card images (overridden by `--img_dir` / `--img_zip`) | `img` |
-| `LITELLM_BASE_URL` | LiteLLM API endpoint URL | `http://localhost:4000` |
-| `LITELLM_API_KEY` | LiteLLM API key | *(empty)* |
-| `LITELLM_VLM_MODEL` | VLM used with the LiteLLM backend | `gpt-4o` |
-| `LITELLM_VLMOCR_MODEL` | VLM OCR model for the LiteLLM backend | same as `LITELLM_VLM_MODEL` |
-| `LITELLM_RESPONSE_FORMAT` | `json_schema`, `json_object` or `none`; normally `json_schema` | `json_schema` |
-| `LITELLM_TIMEOUT` | Seconds to wait for an API response before skipping the card | `60` |
-| `LITELLM_TEMPERATURE` | LiteLLM temperature; `0` is recommended, to avoid guessing and make runs repeatable | `0` |
-| `LITELLM_MAX_TOKENS` | Cap on the answer length; a cut-off answer is retried once. `0` = no cap | `2000` |
-| `LITELLM_ENABLE_THINKING` | `true` to let thinking models (e.g. Qwen3.x) think first; much slower | `false` |
+| `VLLM_BASE_URL` | vLLM API endpoint URL | `http://localhost:4000` |
+| `VLLM_API_KEY` | vLLM API key | *(empty)* |
+| `VLLM_VLM_MODEL` | VLM used with the vLLM backend | `gpt-4o` |
+| `VLLM_VLMOCR_MODEL` | VLM OCR model for the vLLM backend | same as `VLLM_VLM_MODEL` |
+| `VLLM_RESPONSE_FORMAT` | `json_schema`, `json_object` or `none`; normally `json_schema` | `json_schema` |
+| `VLLM_TIMEOUT` | Seconds to wait for an API response before skipping the card | `60` |
+| `VLLM_TEMPERATURE` | vLLM temperature; `0` is recommended, to avoid guessing and make runs repeatable | `0` |
+| `VLLM_MAX_TOKENS` | Cap on the answer length; a cut-off answer is retried once. `0` = no cap | `2000` |
+| `VLLM_ENABLE_THINKING` | `true` to let thinking models (e.g. Qwen3.x) think first; much slower | `false` |
 | `BATCH_PAUSE_EVERY` | Pause the batch after every *n* cards. `0` disables the pause | `100` |
 | `BATCH_PAUSE_SECONDS` | Length of the pause in seconds | `30` |
 
@@ -108,10 +108,10 @@ It will attempt to extract the following fields and create a JSON record, used f
 
 It will also list the fields it could not read with certainty (`uncertain_fields`) and the fields that are handwritten on the card (`handwritten_fields`); `needs_review` is set when `uncertain_fields` is not empty.  
 
-### ipac_litellm.py   
+### ipac_vllm.py   
 
-Alternative route to Ollama, using an external LiteLLM or vLLM API service for OCS and data extraction. Same in- and output.    
-Add config parameters to *.env* and run as `python ipac_litellm.py <image path>`   
+Alternative route to Ollama, using *vLLM* or an external LiteLLM or other API service for OCS and data extraction. Same in- and output.    
+Add config parameters to *.env* and run as `python ipac_vllm.py <image path>`   
 
 Please note that each card will cost two API calls (VLMOCR plus extraction). If you'd rather have one call per card, set USE_VLMOCR=false; you might also switch Tesseract back on (USE_TESSERACT=true) in that case. That's worth comparing, since a large hosted model may not need the separate VLMOCR pass.    
 
@@ -137,7 +137,7 @@ SELECT * FROM cards QUALIFY row_number() OVER (PARTITION BY image_id ORDER BY cr
     
 ### throughput_test.py   
 
-Measures how the LiteLLM/vLLM server's throughput scales with the number of parallel requests, using the normal `litellm_ocr()` and the settings in *.env*, without writing any pipeline output. Use this to help choosing  `--workers`. See script for doc and options.       
+Measures how the vLLM server's throughput scales with the number of parallel requests, using the normal `vllm_ocr()` and the settings in *.env*, without writing any pipeline output. Use this to help choosing  `--workers`. See script for doc and options.       
       
  `python throughput_test.py [--img_dir img_tmp] [--cards 24] [--concurrency 1,2,4,8]`.     
     
@@ -148,7 +148,7 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 
 ## CLI usage (batch)  
 
-`python main.py [--libris_match=0|1] [--img_dir=DIR | --img_zip=FILE] [--json_output=DIR | --json_db=FILE] [--csv=FILE] [--workers=N] [--backend=ollama|litellm]`   
+`python main.py [--libris_match=0|1] [--img_dir=DIR | --img_zip=FILE] [--json_output=DIR | --json_db=FILE] [--csv=FILE] [--workers=N] [--backend=ollama|vllm]`   
 
 * `--libris_match` — `1` matches each card against Libris, `0` runs OCR only (default: `0`)
 * `--img_dir` — directory with the input card images (`*.jpeg`) (default: `IMG_DIR` from *.env*, else `img`)
@@ -157,15 +157,15 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 * `--json_db` — write the card records to this DuckDB file instead of one JSON file per card in `--json_output` (see *card_db.py* above)
 * `--csv` — also write selected card fields (id, authors, editors, title, place_of_publication, year, edition, source, series, shelf, the card type flags as 0/1, needs_review, uncertain_fields, handwritten_fields) to this CSV file (default: no CSV)
 * `--workers` — number of cards sent to the OCR/VLM backend in parallel (default: `1`). Only the API calls run in parallel; results are written by one thread. (use *throughput_test.py* to determine this)   
-* `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `litellm` (*ipac_litellm.py*) (default: `ollama`)
+* `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `vllm` (*ipac_vllm.py*) (default: `ollama`)
 
-Example: `python main.py --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=litellm`   
+Example: `python main.py --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=vllm`   
 
 Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for VLM and prompt testing:       
 
 `python ipac_hybrid.py <image_path>`  
 *or*   
-`python ipac_litellm.py <image_path>`  
+`python ipac_vllm.py <image_path>`  
 
 
 ## Apptainer (HPC)   
@@ -173,4 +173,4 @@ Single cards (images) can also be OCR'd and analyzed with JSON output written to
 This app can be run in a portable [Apptainer](https://apptainer.org/) container (recommended if using an HPC environment). The container can be configured and built by using the *ocr_container.def* definition file, like:    
 `apptainer build i2l_container.sif i2l_container.def`   
 and executed as:     
-`apptainer exec i2l.sif python main.py --img_zip=img/img_test.zip --backend=litellm --json_db=cards.db --csv=test.csv`
+`apptainer exec i2l.sif python main.py --img_zip=img/img_test.zip --backend=vllm --json_db=cards.db --csv=test.csv`
