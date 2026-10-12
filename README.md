@@ -2,12 +2,12 @@
 
 App for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) for matching with existing records in the national library catalog [Libris](https://libris.kb.se/en).   
 
-## Requirements    
+## Requirements      
 
 * Python (>3.9) with required packages (see below)      
 * [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed)  
 *or*  
-* Access to a [LiteLLM API Chatbot](https://docs.litellm.ai/docs/) (alternative to Ollama, see below)     
+* Access to a [LiteLLM API Chatbot](https://docs.litellm.ai/docs/) (or ***vLLM***, see below)     
 * VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b), [qwen3.6-35B](https://huggingface.co/RedHatAI/Qwen3.6-35B-A3B-NVFP4), [gemma-4-31B-it-NVFP4](https://huggingface.co/RedHatAI/gemma-4-31B-it-NVFP4) and [olmocr2:7b-q8](https://ollama.com/richardyoung/olmocr2:7b-q8) (for enhanced OCR)    
 * [Tesseract OCR Engine](https://github.com/tesseract-ocr/tesseract)    
 * A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU *or* access to an API Chatbot (see below)    
@@ -110,7 +110,7 @@ It will also list the fields it could not read with certainty (`uncertain_fields
 
 ### ipac_litellm.py   
 
-Alternative route to Ollama, using an external LiteLLM API service for OCS and data extraction. Same in- and output.    
+Alternative route to Ollama, using an external LiteLLM or vLLM API service for OCS and data extraction. Same in- and output.    
 Add config parameters to *.env* and run as `python ipac_litellm.py <image path>`   
 
 Please note that each card will cost two API calls (VLMOCR plus extraction). If you'd rather have one call per card, set USE_VLMOCR=false; you might also switch Tesseract back on (USE_TESSERACT=true) in that case. That's worth comparing, since a large hosted model may not need the separate VLMOCR pass.    
@@ -137,7 +137,7 @@ SELECT * FROM cards QUALIFY row_number() OVER (PARTITION BY image_id ORDER BY cr
     
 ### throughput_test.py   
 
-Measures how the LiteLLM server's throughput scales with the number of parallel requests, using the normal `litellm_ocr()` and the settings in *.env*, without writing any pipeline output. Use this to help choosing  `--workers`. See script for doc and options.       
+Measures how the LiteLLM/vLLM server's throughput scales with the number of parallel requests, using the normal `litellm_ocr()` and the settings in *.env*, without writing any pipeline output. Use this to help choosing  `--workers`. See script for doc and options.       
       
  `python throughput_test.py [--img_dir img_tmp] [--cards 24] [--concurrency 1,2,4,8]`.     
     
