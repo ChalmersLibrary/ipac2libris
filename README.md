@@ -1,13 +1,13 @@
 # ipac2libris   
 
-App for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) for matching with existing records in the national library catalog [Libris](https://libris.kb.se/en).   
+App for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) for matching with existing records in the Swedish national library catalog [Libris](https://libris.kb.se/en). Please note that the Libris part is merely for quick testing and proof-of-concept, and should be replaced with a secondary matching step in production.      
 
 ## Requirements      
 
 * Python (>3.9) with required packages (see below)      
-* [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed)  
+* [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed). Mainly for running this app on a local PC.     
 *or*  
-* Access to a **vLM** or another API service, such as [LiteLLM API Chatbot](https://docs.litellm.ai/docs/)        
+* Access to a **vLLM** or a similair API service, such as [LiteLLM API Chatbot](https://docs.litellm.ai/docs/).            
 * VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b), [qwen3.6-35B](https://huggingface.co/RedHatAI/Qwen3.6-35B-A3B-NVFP4), [gemma-4-31B-it-NVFP4](https://huggingface.co/RedHatAI/gemma-4-31B-it-NVFP4) and [olmocr2:7b-q8](https://ollama.com/richardyoung/olmocr2:7b-q8) (for enhanced OCR)    
 * [Tesseract OCR Engine](https://github.com/tesseract-ocr/tesseract)    
 * A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU *or* access to an API Chatbot (see below)    

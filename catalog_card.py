@@ -24,7 +24,13 @@ class IpacCatalogCard(BaseModel):
     ))
     title: Optional[str] = Field(None, description=(
         ' - usually the line below authors, should never start with "=" (then it is a series title instead), '
-        'include commas and dots as is'
+        ' Extract the Title Proper for MARC Field 245 $a. This is the primary name of the work on the card. '
+        'Instruction: Extract the main title exactly as it appears. In older cards, the title often ends where a descriptive phrase (like "a novel") or an authors name begins. '
+        'If there is no punctuation like a colon or slash to mark the end, stop extraction once the text shifts to describing the work or naming a person.") '
+    ))
+    remainder_of_title: Optional[str] = Field(None, description=(
+        'Extract the remainder of Title for MARC Field 245 $b. This includes subtitles or alternative titles. '
+        'Instruction: Look for descriptive phrases that explain the title (e.g., "a story of the sea" or "being a history of...").'
     ))
     language: Optional[str] = Field(None, description=(
         ' - if possible try and determine the language of title, return as iso-639-2 code [eg. "eng" for '
@@ -34,7 +40,15 @@ class IpacCatalogCard(BaseModel):
         ', sometimes handwritten within square brackets, e.g. "[Stockholm]" or "[Uppsala]" '
     ))
     year_of_publication: Optional[str] = Field(None, description=(
-        ' - if possible, return as a 4-digit year (string), otherwise return as is (e.g. "1950-")'
+        ' - if possible, return as is as a 4-digit year (string). If a date span or multiple years are present (e.g., "1924-1925" or "1850, 1852"), extract ONLY the earliest year as the integer (e.g., 1924). '
+    ))
+    year_of_publication_compact_string: Optional[str] = Field(None, description=(
+        """A compact string representing the year or years of publication, following a specific grammar. The output MUST strictly adhere to these rules:
+            **Single Year:** Use a four-digit format 'YYYY'. Example: '1984'.
+            **Multiple Items:** Use a comma ',' without spaces to separate distinct years or ranges. Example: '1984,1992'.
+            **Closed Range:** For a continuous range of years, use a hyphen '-' between the start and end year. Example: '1990-1995'.
+            **Open Range:** For an ongoing publication, use the start year followed by a hyphen. Example: '2010-'.
+            **Combinations:** Combine these rules for complex cases. For a card listing years 1850, 1852, the period from 1901 to 1910, and an ongoing series started in 1925, the correct output is '1850,1852,1901-1910,1925-'."""
     ))
     extent: Optional[str] = Field(None, description=(
         ' - number of pages, (often preceded or followed by "s." or "sidor" or or "s" or "p" or "pp")'
