@@ -16,16 +16,10 @@ from ocr_tesseract import close_tesseract_cache
 
 load_dotenv()
 
-results_tsv = os.environ.get("RESULTS_TSV", "libris_results.tsv")
+results_tsv = os.environ.get("RESULTS_TSV", "results.tsv")
 # Pause the batch every BATCH_PAUSE_EVERY cards for BATCH_PAUSE_SECONDS, to not exhaust the API (0 disables)
 batch_pause_every = int(os.environ.get("BATCH_PAUSE_EVERY", "100"))
 batch_pause_seconds = float(os.environ.get("BATCH_PAUSE_SECONDS", "30"))
-
-confidence_labels = {
-    "matched": "Matched",
-    "possible": "Possible match",
-    "no_match": "No match",
-}
 
 # (CSV column, card JSON field) in output order; the id column is the image name
 csv_fields = [
@@ -62,27 +56,6 @@ def csv_value(value):
     return value
 
 
-def describe_match(match_result):
-    confidence = match_result.get("confidence", "no_match")
-    result_label = confidence_labels.get(confidence, confidence)
-
-    match = match_result.get("match")
-    candidate = match or match_result.get("closest_candidate")
-
-    if candidate:
-        citation = f"{candidate.get('title', '')} — {candidate.get('creator', '')}, {candidate.get('date', '')}"
-        libris_id = candidate.get("identifier", "")
-        score = match_result.get("score", "")
-        notes = "" if match else "closest candidate, below confidence threshold"
-    else:
-        citation = ""
-        libris_id = ""
-        score = ""
-        notes = match_result.get("reason", "")
-
-    return result_label, citation, libris_id, score, notes
-
-
 def load_backend(backend):
     if backend == "vllm":
         from ipac_vllm import vllm_ocr, vlm_model
@@ -116,7 +89,7 @@ class LiveWriter:
 
 
 def open_tsv():
-    return LiveWriter(results_tsv, ["ipac_ID", "ipac_title", "ipac_year", "monograph_card", "vlm", "match_result", "libris_citation", "libris_ID", "score", "notes"], delimiter="\t")
+    return LiveWriter(results_tsv, ["ipac_ID", "ipac_title", "ipac_year", "monograph_card", "vlm", "status", "notes"], delimiter="\t")
 
 
 def open_csv(csv_path):
@@ -150,16 +123,16 @@ def iter_images(img_dir, img_zip=None, tmp_dir=None):
             yield f"{img_zip}:{member}", image_path, True
 
 
-def record_card(name, image_path, card, error, vlm_model, out_dir, libris_match, tsv, card_csv, card_db, match_card):
-    """Stores one card's result: JSON file or card DB, TSV row, CSV row and optional Libris match.
+def record_card(name, image_path, card, error, vlm_model, out_dir, tsv, card_csv, card_db):
+    """Stores one card's result: JSON file or card DB, TSV row and CSV row.
     Always called from the main thread, so the files and databases are only written by one thread."""
     if isinstance(error, requests.exceptions.Timeout):
         print(f"  {name}: timeout, no response from the LLM API within the time limit, skipping card ({error})")
-        tsv.writerow((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR timed out: {error}"))
+        tsv.writerow((name, "", "", "", vlm_model, "Error", f"OCR timed out: {error}"))
         return
     if error is not None:
         print(f"  {name}: OCR failed: {error}")
-        tsv.writerow((name, "", "", "", vlm_model, "Error", "", "", "", f"OCR failed: {error}"))
+        tsv.writerow((name, "", "", "", vlm_model, "Error", f"OCR failed: {error}"))
         return
 
     if card_db:
@@ -175,33 +148,17 @@ def record_card(name, image_path, card, error, vlm_model, out_dir, libris_match,
     card_vlm = card.get("vlm", vlm_model)
 
     if card.get("error"):
-        tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"OCR returned no parseable JSON: {card.get('raw', '')[:200]}"))
+        tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", f"OCR returned no parseable JSON: {card.get('raw', '')[:200]}"))
         return
 
     if card_csv:
         card_csv.writerow(csv_row(name, card))
 
-    if not libris_match:
-        tsv.writerow((name, title, year, monograph_card, card_vlm, "Not matched", "", "", "", "Libris matching disabled"))
-        return
-
-    try:
-        match_result = match_card(card)
-    except Exception as e:
-        print(f"  {name}: Libris match failed: {e}")
-        tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", "", "", "", f"Libris match failed: {e}"))
-        return
-
-    result_label, citation, libris_id, score, notes = describe_match(match_result)
-    print(f"  {name}: {result_label}: {citation}")
-    tsv.writerow((name, title, year, monograph_card, card_vlm, result_label, citation, libris_id, score, notes))
+    tsv.writerow((name, title, year, monograph_card, card_vlm, "OK", ""))
 
 
-def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None, img_zip=None, card_db=None, workers=1):
+def process_images(img_dir, out_dir, backend, tsv, card_csv=None, img_zip=None, card_db=None, workers=1):
     ocr, vlm_model = load_backend(backend)
-    match_card = None
-    if libris_match:
-        from libris_match import match_card
 
     if not card_db:
         os.makedirs(out_dir, exist_ok=True)
@@ -216,7 +173,7 @@ def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None, 
             name, image_path, is_temp = pending.pop(future)
             error = future.exception()
             card = None if error else future.result()
-            record_card(name, image_path, card, error, vlm_model, out_dir, libris_match, tsv, card_csv, card_db, match_card)
+            record_card(name, image_path, card, error, vlm_model, out_dir, tsv, card_csv, card_db)
             if is_temp:
                 os.remove(image_path)
 
@@ -247,9 +204,7 @@ def process_images(img_dir, out_dir, backend, libris_match, tsv, card_csv=None, 
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="OCR IPAC catalog cards and optionally match them against Libris.")
-    parser.add_argument("--libris_match", type=int, choices=[0, 1], default=0,
-                        help="1 = match each card against Libris, 0 = OCR only (default: 0)")
+    parser = argparse.ArgumentParser(description="OCR IPAC catalog cards into structured records.")
     parser.add_argument("--img_dir", default=os.environ.get("IMG_DIR", "img"),
                         help="Directory with the input card images (*.jpeg) (default: IMG_DIR from env, else img)")
     parser.add_argument("--img_zip",
@@ -277,7 +232,7 @@ if __name__ == "__main__":
         from card_db import CardDB
         card_db = CardDB(args.json_db)
     try:
-        process_images(args.img_dir, args.json_output, args.backend, args.libris_match, tsv, card_csv, args.img_zip, card_db, args.workers)
+        process_images(args.img_dir, args.json_output, args.backend, tsv, card_csv, args.img_zip, card_db, args.workers)
     finally:
         tsv.close()
         print(f"\nWrote {tsv.count} rows to {tsv.path}")

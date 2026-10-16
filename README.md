@@ -1,6 +1,6 @@
 # ipac2libris   
 
-App for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) for matching with existing records in the Swedish national library catalog [Libris](https://libris.kb.se/en). Please note that the Libris part is merely for quick testing and proof-of-concept, and should be replaced with a secondary matching step in production.      
+App for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) for matching with existing records in the Swedish national library catalog [Libris](https://libris.kb.se/en). The actual matching against Libris will be done in a secondary step.       
 
 ## Requirements      
 
@@ -88,7 +88,7 @@ Reads a scanned IPAC library card (jpeg) and transforms the extracted content in
    Both can be enabled together, either alone, or neither (falling back to the image alone).
 
 2. **`ollama_ocr(image_path)`** - the card is then analysed, using Ollama with a selected VLM model (currently *qwen2.5vl:7b*), using both the image and the previously extracted content together with a customized *prompt* (included in the JSON model).   
-It will attempt to extract the following fields and create a JSON record, used for matching in the next step:   
+It will attempt to extract the following fields and create a JSON record, used for matching in the next step (see *catalog_card.py* for exact fields, definitions and prompts):   
 - title   
 - author(s)   
 - editor(s)   
@@ -148,9 +148,8 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 
 ## CLI usage (batch)  
 
-`python main.py [--libris_match=0|1] [--img_dir=DIR | --img_zip=FILE] [--json_output=DIR | --json_db=FILE] [--csv=FILE] [--workers=N] [--backend=ollama|vllm]`   
+`python main.py [--img_dir=DIR | --img_zip=FILE] [--json_output=DIR | --json_db=FILE] [--csv=FILE] [--workers=N] [--backend=ollama|vllm]`   
 
-* `--libris_match` — `1` matches each card against Libris, `0` runs OCR only (default: `0`)
 * `--img_dir` — directory with the input card images (`*.jpeg`) (default: `IMG_DIR` from *.env*, else `img`)
 * `--img_zip` — read the card images (`*.jpeg`, also in subfolders) from this zip file instead of `--img_dir`, e.g. `--img_zip=img/1_100.zip`. Each image is extracted on its own to a temp folder (`TMPDIR`) and deleted after use, so only one extra file exists at a time   
 * `--json_output` — directory for the per-card JSON files (default: `./output`)
@@ -161,7 +160,7 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 
 Example: `python main.py --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=vllm`   
 
-Single cards (images) can also be OCR'd and analyzed with JSON output written to screen (no Libris matching). Good for VLM and prompt testing:       
+Single cards (images) can also be OCR'd and analyzed with JSON output written to screen. Good for VLM and prompt testing:       
 
 `python ipac_hybrid.py <image_path>`  
 *or*   

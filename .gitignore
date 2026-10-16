@@ -13,9 +13,7 @@ env/
 # Local runtime files (keep the folders, ignore their contents)
 out/*
 !out/.gitkeep
-libris_db/*
-!libris_db/.gitkeep
-libris_results.tsv
+results.tsv
 # DuckDB databases (Tesseract cache, card records) and their write-ahead logs
 *.db
 *.db.wal
