@@ -69,7 +69,7 @@ class IpacCatalogCard(BaseModel):
         ' (often in the form of 1-2 handwritten letters or a square root symbol followed by digits, e.g. '
         '"√" + "2023" or "Br." + "2023" or "TA 208", sometimes preceded by a handwritten abbreviation, e.g. "Br." or "hylla" or "Fol.") that should be included in response '
         'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
-        'This can also be preceeded or follwed by brackets or square brackets, i.e. "[Stockholm]" or "(Fol.)" or ("Br.") or ("Fol. Br."), that should always be included in response. '
+        'This can be preceeded or followed by one or more handwritten brackets or square brackets, sometimes on the lines directly above or below, i.e. "(Fol)" or [Stockholm]" or "(Fol.)" or ("Br.") or ("Fol. Br."), that should always be included in response. '
         'Can also be a similair code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
         'It does not always have a leading square root symbol or contain digits, i.e. can be "Q". '
         'The whole string should be returned as is, including any abbreviations - like "Br." - and spaces or square brackets. '

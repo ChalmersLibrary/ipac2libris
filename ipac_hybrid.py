@@ -118,4 +118,4 @@ if __name__ == "__main__":
 
     response_json = ollama_ocr(sys.argv[1])
     print("Response for " + sys.argv[1] + ":")
-    print(json.dumps(response_json, indent=2, ensure_ascii=False))
+    print(json.dumps({k: v for k, v in response_json.items() if v is not None}, indent=2, ensure_ascii=False))
