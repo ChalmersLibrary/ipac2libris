@@ -66,7 +66,7 @@ class IpacCatalogCard(BaseModel):
         ' (often in the form of a handwritten square root symbol followed by digits, e.g. '
         '"√" + "2023", sometimes preceded by a handwritten abbreviation, e.g. "Br." or "hylla" or "Fol.") that should be included in response '
         'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
-        'This can also be follwed by square brackets, i.e. "[Stockholm]" that should be included in response. '
+        'This can also be preceeded or follwed by brackets or square brackets, i.e. "[Stockholm]" or "(Fol.)" or ("Br.") or ("Fol. Br."), that should always be included in response. '
         'Can also be a similair code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
         'It does not always have a leading square root symbol or contain digits, i.e. can be "Q". '
         'The whole string should be returned as is, including any abbreviations - like "Br." - and spaces or square brackets. '
@@ -102,7 +102,7 @@ class IpacCatalogCard(BaseModel):
         ', true or false, return true if reference has a value or if the heading is preceded by "+", otherwise return false'
     ))
     offprint_card: bool = Field(False, description=(
-            ', true or false, return true if the card describes an offprint (source usually indicated by "Ur:" or "ur:" '
+            ', true or false, return true if the card describes an offprint. Source should be preceeded by "Ur:" or "ur:" or "Särtryck" '
             'followed by a source_publication), otherwise return false'
     ))
     article_reference_card: bool = Field(False, description=(
