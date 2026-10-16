@@ -3,6 +3,7 @@ import base64
 import json
 import mimetypes
 import sys
+import time
 import requests
 from dotenv import load_dotenv
 
@@ -83,6 +84,7 @@ def card_response_format():
     return None
 
 def vllm_ocr(image_path):
+    start_time = time.perf_counter()
     mime_type = mimetypes.guess_type(image_path)[0] or "image/jpeg"
     with open(image_path, "rb") as f:
         image_data = base64.standard_b64encode(f.read()).decode("utf-8")
@@ -142,6 +144,8 @@ Return as JSON only, no explanation."""
     try:
         result = add_review_flag(IpacCatalogCard.model_validate_json(text).model_dump())
         result["vlm"] = vlm_model
+        # whole card in seconds, with ms precision, incl. the optional OCR passes
+        result["processing_time"] = round(time.perf_counter() - start_time, 3)
         return result
     except (json.JSONDecodeError, ValueError) as e:
         print(f"JSON parse error: {e}")

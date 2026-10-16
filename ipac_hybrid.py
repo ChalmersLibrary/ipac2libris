@@ -3,6 +3,7 @@ import ollama
 import base64
 import json
 import sys
+import time
 from dotenv import load_dotenv
 
 from catalog_card import IpacCatalogCard, QUALITY_FIELDS, add_review_flag, field_instructions
@@ -33,6 +34,7 @@ def vlmocr_ocr(image_data):
     return response["message"]["content"].strip()
 
 def ollama_ocr(image_path):
+    start_time = time.perf_counter()
     with open(image_path, "rb") as f:
         image_data = base64.standard_b64encode(f.read()).decode("utf-8")
 
@@ -104,6 +106,8 @@ Return as JSON only, no explanation."""
     try:
         result = add_review_flag(IpacCatalogCard.model_validate_json(text).model_dump())
         result["vlm"] = vlm_model
+        # whole card in seconds, with ms precision, incl. the optional OCR passes
+        result["processing_time"] = round(time.perf_counter() - start_time, 3)
         return result
     except (json.JSONDecodeError, ValueError) as e:
         print(f"JSON parse error: {e}")
