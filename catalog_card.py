@@ -32,16 +32,19 @@ class IpacCatalogCard(BaseModel):
         'Extract the remainder of Title for MARC Field 245 $b. This includes subtitles or alternative titles. '
         'Instruction: Look for descriptive phrases that explain the title (e.g., "a story of the sea" or "being a history of...").'
     ))
-    language: Optional[str] = Field(None, description=(
-        ' - if possible try and determine the language of title, return as iso-639-2 code [eg. "eng" for '
-        'English, "swe" for Swedish, "ger" for German], otherwise return null'
-    ))
     place_of_publication: Optional[str] = Field(None, description=(
         ', sometimes handwritten within square brackets, e.g. "[Stockholm]" or "[Uppsala]" '
     ))
+    country_of_publication: Optional[str] = Field(None, description=(
+            ', if possible try and determine this from place_of_publication, return as a 2-letter ISO 3166-1 alpha-2 country code (e.g., "se" for Sweden, "us" for United States, "de" for Germany, "no" for Norway, "dk" for Denmark). If the country cannot be determined, return null.'
+    ))
+    language: Optional[str] = Field(None, description=(
+            ' - if possible try and determine the language of title and possibly country of publication, return as iso-639-2 code [eg. "eng" for '
+            'English, "swe" for Swedish, "ger" for German, "fre" for French, "nor" for Norwegian, "dan" for Danish], otherwise return null'
+    ))
     year_of_publication: Optional[str] = Field(None, description=(
         ' - if possible, return as is as a 4-digit year (string). If a date span or multiple years are present (e.g., "1924-1925" or "1850, 1852"), extract ONLY the earliest year as the integer (e.g., 1924). '
-    ))
+    ))   
     year_of_publication_compact_string: Optional[str] = Field(None, description=(
         """A compact string representing the year or years of publication, following a specific grammar. The output MUST strictly adhere to these rules:
             **Single Year:** Use a four-digit format 'YYYY'. Example: '1984'.
@@ -59,12 +62,12 @@ class IpacCatalogCard(BaseModel):
         ' If edition is not found, return null'
     ))
     format: List[str] = Field(default_factory=list, description=(
-        ' - Example of formats are ["Br.", "Br", "(Br)", "(Br.)", "4:o", "8:o", "12:o", "Fol"], '
-        'often handwritten'
+        ' - Usually handwritten and in the form of ["Br.", "Br", "(Br)", "(Br.)", "4:o", "8:o", "12:o", "Fol"]. '
+        'ONLY return this if there actually is a clear format indication on the card and also include parentheses, brackets, etc. Otherwise return null. '
     ))
     shelf: Optional[str] = Field(None, description=(
-        ' (often in the form of a handwritten square root symbol followed by digits, e.g. '
-        '"√" + "2023", sometimes preceded by a handwritten abbreviation, e.g. "Br." or "hylla" or "Fol.") that should be included in response '
+        ' (often in the form of 1-2 handwritten letters or a square root symbol followed by digits, e.g. '
+        '"√" + "2023" or "Br." + "2023" or "TA 208", sometimes preceded by a handwritten abbreviation, e.g. "Br." or "hylla" or "Fol.") that should be included in response '
         'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
         'This can also be preceeded or follwed by brackets or square brackets, i.e. "[Stockholm]" or "(Fol.)" or ("Br.") or ("Fol. Br."), that should always be included in response. '
         'Can also be a similair code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
@@ -77,6 +80,9 @@ class IpacCatalogCard(BaseModel):
         'numbers, i.e. "+QC 21", almost always preceded by "+" that should not be included in response, '
         'sometimes preceeded by a handwritten abbreviation [e.g. "br] that should not be included in response; '
         'a code in the top right corner without a leading "+" is shelf, not classification_code)'
+    ))
+    parts: Optional[str] = Field(None, description=(
+        ' - usually preceded by "del" or "d." or "part" or "pt." or "Bd" or "Band" or "bd." or "Bd" followed by numbers, eg "Bd. 1-2", '
     ))
     items: List[str] = Field(default_factory=list, description=(
         ' (repeatable, usually located in the bottom left corner or centered, normally notated accession '
@@ -93,6 +99,9 @@ class IpacCatalogCard(BaseModel):
     reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:". Author name(s) or subject on top left is usually preceeded by "+")')
     notes: Optional[str] = None
     bottom_note: Optional[str] = Field(None, description=' (bottom center, usually an acronym, e.g. ["vb" or "kh"])')
+    is_dissertation: bool = Field(False, description=(
+        ', true or false, return true if the card describes a dissertation, indicatec by "diss." or "Diss" or "Diss" in notes. Thisis also always a monograph card, so if this is true, monograph_card should also be true.'
+    ))
     systematic_card: bool = Field(False, description=(
         ', true or false, return true if the card only consists of a single call number and description or keywords, and no title or author/editor etc., ' \
         'usually in the top right corner, '

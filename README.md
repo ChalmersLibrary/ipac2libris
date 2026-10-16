@@ -50,10 +50,10 @@ Copy *env_examples* to *.env* if you want to configure some of the runtime varia
 |---|---|---|
 | `VLM_MODEL` | VLM used with the Ollama backend | `qwen2.5vl:7b` |
 | `VLM_TEMPERATURE` | Ollama temperature; `0` is recommended, to avoid guessing and make runs repeatable | `0` |
-| `USE_TESSERACT` | `true` to run Tesseract OCR before the VLM step | `true` |
+| `USE_TESSERACT` | `true` to run Tesseract OCR before the VLM step. Please note that larger LLM:s might work better with this set to *false*! | `true` |
 | `TESSERACT_CMD` | Full path to the Tesseract executable, if it is not found automatically. Without quotes, e.g. `C:\Program Files\Tesseract-OCR\tesseract.exe` | *(found automatically)* |
 | `TESSERACT_CACHE_DB` | Tesseract OCR cache database (incl. path). Empty disables the cache | `ocr_only.db` |
-| `USE_VLMOCR` | `true` to add an alternative/extra VLM OCR step | `false` |
+| `USE_VLMOCR` | `true` to add an alternative/extra VLM OCR step. Please note that larger LLM:s might work better with this set to *false*! | `false` |
 | `VLMOCR_MODEL` | VLM OCR model for the Ollama backend | `richardyoung/olmocr2:7b-q8` |
 | `IMG_DIR` | Directory with the card images (overridden by `--img_dir` / `--img_zip`) | `img` |
 | `VLLM_BASE_URL` | vLLM API endpoint URL | `http://localhost:4000` |
