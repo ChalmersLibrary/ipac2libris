@@ -13,7 +13,7 @@ load_dotenv()
 vlm_model = os.environ.get("VLM_MODEL", "qwen2.5vl:7b")
 # 0 = deterministic output, so runs are repeatable and prompt changes can be compared
 vlm_temperature = float(os.environ.get("VLM_TEMPERATURE", "0"))
-use_tesseract = os.environ.get("USE_TESSERACT", "true").lower() == "true"
+use_tesseract = os.environ.get("USE_TESSERACT", "false").lower() == "true"
 use_vlmocr = os.environ.get("USE_VLMOCR", "false").lower() == "true"
 vlmocr_model = os.environ.get("VLMOCR_MODEL", "richardyoung/olmocr2:7b-q8")
 

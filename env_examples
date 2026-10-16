@@ -1,6 +1,6 @@
 VLM_MODEL=qwen2.5vl:7b
 VLM_TEMPERATURE=0
-USE_TESSERACT=true
+USE_TESSERACT=false
 # full path to tesseract(.exe) if it is not found automatically, without quotes (in double quotes \t becomes a tab),
 # e.g. TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
 #TESSERACT_CMD=

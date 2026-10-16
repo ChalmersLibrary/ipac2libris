@@ -50,7 +50,7 @@ Copy *env_examples* to *.env* if you want to configure some of the runtime varia
 |---|---|---|
 | `VLM_MODEL` | VLM used with the Ollama backend | `qwen2.5vl:7b` |
 | `VLM_TEMPERATURE` | Ollama temperature; `0` is recommended, to avoid guessing and make runs repeatable | `0` |
-| `USE_TESSERACT` | `true` to run Tesseract OCR before the VLM step. Please note that larger LLM:s might work better with this set to *false*! | `true` |
+| `USE_TESSERACT` | `true` to run Tesseract OCR before the VLM step. Can help smaller models (e.g. *qwen2.5vl:7b*), but larger models (e.g. *gemma-4-31B*) could perform better without it, as the OCR text can mix up the card layout | `false` |
 | `TESSERACT_CMD` | Full path to the Tesseract executable, if it is not found automatically. Without quotes, e.g. `C:\Program Files\Tesseract-OCR\tesseract.exe` | *(found automatically)* |
 | `TESSERACT_CACHE_DB` | Tesseract OCR cache database (incl. path). Empty disables the cache | `ocr_only.db` |
 | `USE_VLMOCR` | `true` to add an alternative/extra VLM OCR step. Please note that larger LLM:s might work better with this set to *false*! | `false` |
@@ -82,7 +82,7 @@ Contain the pre-defined static `IpacCatalogCard` model, also including the *prom
 Reads a scanned IPAC library card (jpeg) and transforms the extracted content into the JSON model. To achieve the best results, this is done in two steps:    
 
 1. OCR anchor pass(es) - a dedicated OCR transcription is produced ahead of the main VLM call and included in its prompt as an authoritative reference. Two independent, optional sources can be used, controlled via `.env`:
-   - **`tesseract_ocr(image_path)`** - the TYPED text on the card, extracted by [Tesseract](https://github.com/tesseract-ocr/tesseract). Enabled by default (`USE_TESSERACT=true`). See *ocr_tesseract.py* below.
+   - **`tesseract_ocr(image_path)`** - the TYPED text on the card, extracted by [Tesseract](https://github.com/tesseract-ocr/tesseract). Disabled by default; enable with `USE_TESSERACT=true` (mainly useful for smaller models). See *ocr_tesseract.py* below.
    - **`vlm_ocr(image_data)`** - a vision-based OCR model (default [olmocr2:7b](https://ollama.com/richardyoung/olmocr2)) that transcribes both typed and handwritten text. Disabled by default (`USE_VLMOCR=false`); enable with `USE_VLMOCR=true` and optionally override the model with `VLMOCR_MODEL`. Could provide better results, but also makes the processing significantly slower.    
 
    Both can be enabled together, either alone, or neither (falling back to the image alone).
