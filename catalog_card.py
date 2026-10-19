@@ -24,7 +24,7 @@ class IpacCatalogCard(BaseModel):
     ))
     title: Optional[str] = Field(None, description=(
         ' - usually the line below authors, should never start with "=" (then it is a series title instead), '
-        ' Extract the Title Proper for MARC Field 245 $a. This is the primary name of the work on the card. '
+        'Extract the Title Proper for MARC Field 245 $a. This is the primary name of the work on the card. '
         'Instruction: Extract the main title exactly as it appears. In older cards, the title often ends where a descriptive phrase (like "a novel") or an authors name begins. '
         'If there is no punctuation like a colon or slash to mark the end, stop extraction once the text shifts to describing the work or naming a person.") '
     ))
@@ -36,11 +36,11 @@ class IpacCatalogCard(BaseModel):
         ', sometimes handwritten within square brackets, e.g. "[Stockholm]" or "[Uppsala]" '
     ))
     country_of_publication: Optional[str] = Field(None, description=(
-            ', if possible try and determine this from place_of_publication, return as a 2-letter ISO 3166-1 alpha-2 country code (e.g., "se" for Sweden, "us" for United States, "de" for Germany, "no" for Norway, "dk" for Denmark). If the country cannot be determined, return null.'
+        ', if possible try and determine this from place_of_publication, return as a 2-letter ISO 3166-1 alpha-2 country code (e.g., "se" for Sweden, "us" for United States, "de" for Germany, "no" for Norway, "dk" for Denmark). If the country cannot be determined, return null.'
     ))
     language: Optional[str] = Field(None, description=(
-            ' - if possible try and determine the language of title and possibly country of publication, return as iso-639-2 code [eg. "eng" for '
-            'English, "swe" for Swedish, "ger" for German, "fre" for French, "nor" for Norwegian, "dan" for Danish], otherwise return null'
+        ' - if possible try and determine the language of title and possibly country of publication, return as iso-639-2 code [eg. "eng" for '
+        'English, "swe" for Swedish, "ger" for German, "fre" for French, "nor" for Norwegian, "dan" for Danish], otherwise return null'
     ))
     year_of_publication: Optional[str] = Field(None, description=(
         ' - if possible, return as is as a 4-digit year (string). If a date span or multiple years are present (e.g., "1924-1925" or "1850, 1852"), extract ONLY the earliest year as the integer (e.g., 1924). '
@@ -62,7 +62,7 @@ class IpacCatalogCard(BaseModel):
         ' If edition is not found, return null'
     ))
     format: List[str] = Field(default_factory=list, description=(
-        ' - Usually handwritten and in the form of ["Br.", "Br", "(Br)", "(Br.)", "4:o", "8:o", "12:o", "Fol"]. '
+        ' - Usually handwritten and in the form of ["4:o", "8:o", "12:o", "Fol"]. '
         'ONLY return this if there actually is a clear format indication on the card and also include parentheses, brackets, etc. Otherwise return null. '
     ))
     shelf: Optional[str] = Field(None, description=(
@@ -73,10 +73,13 @@ class IpacCatalogCard(BaseModel):
         'Can also be a similair code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
         'It does not always have a leading square root symbol or contain digits, i.e. can be "Q". '
         'The whole string should be returned as is, including any abbreviations - like "Br." - and spaces or square brackets. '
-        'If shelf not found, return classification_code as shelf if present. If shelf or classification_code not found on the card, return null.'
+        'If shelf not found, return classification_code as shelf if present. '
+        'If the data is ambiguous (eg. multiple shelf references) and/or it is impossible to determine or if there is a shelf reference AND multiple classification_code (sometimes in brackets) or if parts of the shelf is hard to read, please add "shelf" to uncertain_fields, set needs_review to TRUE, and return null. ' 
+        'Please note and be extra careful that handwritten "V" (or square root) can commonly look like "K" and "T" can look like or "I" with an artefact above and "1" can look like "/"! '
+        'If shelf or classification_code not found on the card, return null. '
     ))
     classification_code: Optional[str] = Field(None, description=(
-        ' (only in the top right corner, never the heading, normally hand written, usually in the format letters and '
+        ' (only in the top right corner, never the heading, normally hand written, in the format letters and '
         'numbers, i.e. "+QC 21", almost always preceded by "+" that should not be included in response, '
         'sometimes preceeded by a handwritten abbreviation [e.g. "br] that should not be included in response; '
         'a code in the top right corner without a leading "+" is shelf, not classification_code)'
@@ -96,11 +99,11 @@ class IpacCatalogCard(BaseModel):
         'slashes ("/") or parentheses, eg. "=Paper. ...." or "serie: Papers - ....", please include the '
         'full string after "=" or "serie" in response (can include multiple "." and also information such as "Bd" or "Bd" or "Vol" or "Vol." followed by numbers, e.g. "Bd 1-2" when adjacent to the series title, even on a new line), '
     ))
-    reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:". Author name(s) or subject on top left is usually preceeded by "+")')
+    reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:" or "Suppl." or "Suppl. t" or "Supplement". Author name(s) or subject on top left is usually preceeded by "+")')
     notes: Optional[str] = None
     bottom_note: Optional[str] = Field(None, description=' (bottom center, usually an acronym, e.g. ["vb" or "kh"])')
     is_dissertation: bool = Field(False, description=(
-        ', true or false, return true if the card describes a dissertation, indicatec by "diss." or "Diss" or "Diss" in notes. Thisis also always a monograph card, so if this is true, monograph_card should also be true.'
+        ', true or false, return true if the card describes a dissertation, indicatec by "diss." or "Diss" or "Diss" or "Avhandlingar" or "Abhandlungen" in notes or series. This is also always a monograph card, so if this is true, monograph_card should also be true.'
     ))
     systematic_card: bool = Field(False, description=(
         ', true or false, return true if the card only consists of a single call number and description or keywords, and no title or author/editor etc., ' \
@@ -108,7 +111,7 @@ class IpacCatalogCard(BaseModel):
         '(otherwise return false)'
     ))
     reference_card: bool = Field(False, description=(
-        ', true or false, return true if reference has a value or if the heading is preceded by "+", otherwise return false'
+        ', true or false, return true if the heading is preceded by "+", otherwise return false'
     ))
     offprint_card: bool = Field(False, description=(
             ', true or false, return true if the card describes an offprint. Source should be preceeded by "Ur:" or "ur:" or "Särtryck" '
@@ -124,9 +127,14 @@ class IpacCatalogCard(BaseModel):
     ))
     multipart_work_card: bool = Field(False, description=(
         ', true or false, return true if the card is describing a multipart work, usually identified with "Bd" or '
-        'Band" or "bd." or "Bd" followed by numbers, eg "Bd 1-2" when adjacent to the title (only), '
-        'Often the card will have multiple parts listed on separate lines, i.e. "1 (1926)", "2 (1930)", "3 (abcd)" etc. and also multiple items,'
-        'otherwise return false'
+        'Band" or "bd." or "Bd" or "Vol:" or "vol" or "T." or "Teil"followed by numbers, eg "Bd 1-2" when adjacent to the title or as notes. '
+        'Return false if this information is part of the series title only! Then it is likely a monograph_card. '
+        'Often the card will have multiple parts listed on separate lines, i.e. "Vol. 1 (1926)", "Vol. 2 (1930)", "Vol. 3 (abcd)" etc. and also multiple items, ' \
+        'or short info in titel and the parts listed with full title, eg. "Bd. 1-2" and "Bd. 1: Title of part 1", "Bd. 2: Title of part 2" etc., if so return these titles as parts. '
+        'If none of these criteria is met return false'
+    ))
+    parts: List[str] = Field(default_factory=list, description=(
+        ' If this is a multipart work card, try and extract and (repeatable, usually preceded by "del" or "d." or "part" or "pt." or "Vol" or "vol." or "Vol" or "Bd" or "Band" or "bd." or "Bd" followed by numbers, eg "Bd. 1-2", '
     ))
     monograph_card: bool = Field(False, description=(
         ', true or false, return true if all the previous are false (multipart_work_card excluded, could be true in this case) and the card has a title and author/editor, otherwise return false. Return 0 if the card is a reference card, serial publication card, or multipart work card'
