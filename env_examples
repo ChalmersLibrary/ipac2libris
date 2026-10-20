@@ -8,7 +8,7 @@ USE_TESSERACT=false
 TESSERACT_CACHE_DB=ocr_only.db
 USE_VLMOCR=false
 VLMOCR_MODEL=richardyoung/olmocr2:7b-q8
-RESULTS_TSV=results.tsv
+RESULTS_TSV=
 IMG_DIR=img
 OUT_DIR=out
 # VLLM (ipac_vllm.py)

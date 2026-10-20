@@ -156,9 +156,10 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 * `--json_db` — write the card records to this DuckDB file instead of one JSON file per card in `--json_output` (see *card_db.py* above)
 * `--csv` — also write selected card fields (id, authors, editors, title, place_of_publication, year, edition, source, series, shelf, the card type flags as 0/1, needs_review, uncertain_fields, handwritten_fields) to this CSV file (default: no CSV)
 * `--workers` — number of cards sent to the OCR/VLM backend in parallel (default: `1`). Only the API calls run in parallel; results are written by one thread. (use *throughput_test.py* to determine this)   
-* `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `vllm` (*ipac_vllm.py*) (default: `ollama`)
+* `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `vllm` (*ipac_vllm.py*) (default: `ollama`)  
+* `--error_log`- path and name of error log file   
 
-Example: `python main.py --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=vllm`   
+Example: `python main.py --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=vllm --error_log error.log`   
 
 Single cards (images) can also be OCR'd and analyzed with JSON output written to screen. Good for VLM and prompt testing:       
 

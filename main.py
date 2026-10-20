@@ -1,6 +1,7 @@
 import argparse
 import concurrent.futures
 import csv
+import datetime
 import glob
 import json
 import os
@@ -74,6 +75,25 @@ def open_tsv():
     return LiveWriter(results_tsv, ["ipac_ID", "ipac_title", "ipac_year", "monograph_card", "vlm", "status", "notes"], delimiter="\t")
 
 
+def open_error_log(log_path):
+    return LiveWriter(log_path, ["id", "timestamp", "error_type", "message"], encoding="utf-8-sig")
+
+
+def error_message(error):
+    """The most useful text for an exception: for an HTTP error the API's own message from the response body
+    (e.g. "Failed to load image: cannot identify image file") rather than just "400 Client Error", on one line."""
+    message = str(error)
+    response = getattr(error, "response", None)
+    if response is not None and response.text:
+        message = response.text
+        try:
+            body_error = response.json().get("error")
+            message = body_error.get("message", message) if isinstance(body_error, dict) else str(body_error or message)
+        except ValueError:
+            pass
+    return " ".join(message.split())
+
+
 def open_csv(csv_path):
     # utf-8-sig adds a BOM so Excel detects the encoding (å, ä, ö, ü etc.)
     return LiveWriter(csv_path, ["id"] + csv_fields, encoding="utf-8-sig")
@@ -105,16 +125,24 @@ def iter_images(img_dir, img_zip=None, tmp_dir=None):
             yield f"{img_zip}:{member}", image_path, True
 
 
-def record_card(name, image_path, card, error, vlm_model, out_dir, tsv, card_csv, card_db):
-    """Stores one card's result: JSON file or card DB, TSV row and CSV row.
+def record_card(name, image_path, card, error, vlm_model, out_dir, tsv, card_csv, card_db, error_log):
+    """Stores one card's result: JSON file or card DB, TSV row, CSV row and, for a failed card, an error log row.
     Always called from the main thread, so the files and databases are only written by one thread."""
+    def log_error(error_type, message):
+        if error_log:
+            error_log.writerow((name, datetime.datetime.now().isoformat(timespec="seconds"), error_type, message))
+
     if isinstance(error, requests.exceptions.Timeout):
         print(f"  {name}: timeout, no response from the LLM API within the time limit, skipping card ({error})")
         tsv.writerow((name, "", "", "", vlm_model, "Error", f"OCR timed out: {error}"))
+        log_error(type(error).__name__, error_message(error))
         return
     if error is not None:
-        print(f"  {name}: OCR failed: {error}")
-        tsv.writerow((name, "", "", "", vlm_model, "Error", f"OCR failed: {error}"))
+        message = error_message(error)
+        print(f"  {name}: OCR failed: {message}")
+        tsv.writerow((name, "", "", "", vlm_model, "Error", f"OCR failed: {message}"))
+        status = getattr(getattr(error, "response", None), "status_code", None)
+        log_error(f"{type(error).__name__} {status}" if status else type(error).__name__, message)
         return
 
     if card_db:
@@ -131,6 +159,7 @@ def record_card(name, image_path, card, error, vlm_model, out_dir, tsv, card_csv
 
     if card.get("error"):
         tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", f"OCR returned no parseable JSON: {card.get('raw', '')[:200]}"))
+        log_error("ParseError", f"OCR returned no parseable JSON: {' '.join(card.get('raw', '').split())[:200]}")
         return
 
     if card_csv:
@@ -139,7 +168,7 @@ def record_card(name, image_path, card, error, vlm_model, out_dir, tsv, card_csv
     tsv.writerow((name, title, year, monograph_card, card_vlm, "OK", ""))
 
 
-def process_images(img_dir, out_dir, backend, tsv, card_csv=None, img_zip=None, card_db=None, workers=1):
+def process_images(img_dir, out_dir, backend, tsv, card_csv=None, img_zip=None, card_db=None, workers=1, error_log=None):
     ocr, vlm_model = load_backend(backend)
 
     if not card_db:
@@ -155,7 +184,7 @@ def process_images(img_dir, out_dir, backend, tsv, card_csv=None, img_zip=None, 
             name, image_path, is_temp = pending.pop(future)
             error = future.exception()
             card = None if error else future.result()
-            record_card(name, image_path, card, error, vlm_model, out_dir, tsv, card_csv, card_db)
+            record_card(name, image_path, card, error, vlm_model, out_dir, tsv, card_csv, card_db, error_log)
             if is_temp:
                 os.remove(image_path)
 
@@ -202,6 +231,9 @@ def parse_args():
                         help="Number of cards sent to the OCR/VLM backend in parallel (default: 1)")
     parser.add_argument("--backend", choices=["ollama", "vllm"], default="ollama",
                         help="OCR/VLM backend (default: ollama)")
+    parser.add_argument("--error_log",
+                        help="Write one row per failed card (id, timestamp, error_type, message) to this CSV file, "
+                             "e.g. error_261020.log (default: no error log)")
     return parser.parse_args()
 
 
@@ -209,18 +241,22 @@ if __name__ == "__main__":
     args = parse_args()
     tsv = open_tsv()
     card_csv = open_csv(args.csv) if args.csv else None
+    error_log = open_error_log(args.error_log) if args.error_log else None
     card_db = None
     if args.json_db:
         from card_db import CardDB
         card_db = CardDB(args.json_db)
     try:
-        process_images(args.img_dir, args.json_output, args.backend, tsv, card_csv, args.img_zip, card_db, args.workers)
+        process_images(args.img_dir, args.json_output, args.backend, tsv, card_csv, args.img_zip, card_db, args.workers, error_log)
     finally:
         tsv.close()
         print(f"\nWrote {tsv.count} rows to {tsv.path}")
         if card_csv:
             card_csv.close()
             print(f"Wrote {card_csv.count} rows to {card_csv.path}")
+        if error_log:
+            error_log.close()
+            print(f"Wrote {error_log.count} errors to {error_log.path}")
         if card_db:
             card_db.close()
             print(f"Wrote {card_db.count} cards to {card_db.path}")
