@@ -41,7 +41,12 @@ class IpacCatalogCard(BaseModel):
         ' - the same place as place_of_publication, normalized, without square brackets, '
         'printer notes like "(tr.Stockholm)" and trailing dots, e.g. "[Stockholm]" -> "Stockholm", '
         '"Umeå (tr.Stockholm)" -> "Umeå". If place_of_publication is null, return null'
-    ))    
+    ))
+    place_of_publication_normal: Optional[str] = Field(None, description=(
+            ' - the same place as place_of_publication_compact_string, but if possible corrected and transformed into the standard Swedish name form, '
+            'e.g. "Munich" -> "München", "Köbenhavn" -> "Köpenhamn", "Helsinki" -> "Helsingfors", otherwise return place_of_publication_compact_string. '
+            'If place_of_publication is null, return null'
+    ))   
     country_of_publication: Optional[str] = Field(None, description=(
         ', if possible try and determine this from place_of_publication, return as a 2-letter ISO 3166-1 alpha-2 country code (e.g., "se" for Sweden, "us" for United States, "de" for Germany, "no" for Norway, "dk" for Denmark). If the country cannot be determined, return null.'
     ))
