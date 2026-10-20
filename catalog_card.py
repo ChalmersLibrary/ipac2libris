@@ -14,8 +14,8 @@ class IpacCatalogCard(BaseModel):
     ))
     authors: List[str] = Field(default_factory=list, description=(
         ' (surnames are often underlined and sometimes following the first name, "/" is often used '
-        'to mark calling name, / should be removed in response), include commas and dots as is, '
-        'multiple authors are usually separated with "&" or "and" or "och", return multiple as a list'
+        'to mark calling name, "/" should be removed and NOT replaced with blanks (spaces) in response), include commas and dots as is, ' \
+        'multiple authors are usually separated with "&" or "and" or "och" or ";" or ",", return multiple as a list'
     ))
     editors: List[str] = Field(default_factory=list, description=(
         ' (usually preceded by "ed" or "ed." or "red." or "Ed. by"or "redaktör" or "editor") and in the form "firstname lastname" '
@@ -33,8 +33,15 @@ class IpacCatalogCard(BaseModel):
         'Instruction: Look for descriptive phrases that explain the title (e.g., "a story of the sea" or "being a history of...").'
     ))
     place_of_publication: Optional[str] = Field(None, description=(
-        ', sometimes handwritten within square brackets, e.g. "[Stockholm]" or "[Uppsala]" '
+        ' - read it from the TYPED imprint line (place, year and pages, e.g. "Stockholm 1945. 54 s."), letter by letter, '
+        'and return it as typed, even if a handwritten note elsewhere on the card (e.g. the heading) has a similar word. '
+        'Only if there is no typed place, use a handwritten one, sometimes within square brackets, e.g. "[Stockholm]" or "[Uppsala]" '
     ))
+    place_of_publication_compact_string: Optional[str] = Field(None, description=(
+        ' - the same place as place_of_publication, normalized, without square brackets, '
+        'printer notes like "(tr.Stockholm)" and trailing dots, e.g. "[Stockholm]" -> "Stockholm", '
+        '"Umeå (tr.Stockholm)" -> "Umeå". If place_of_publication is null, return null'
+    ))    
     country_of_publication: Optional[str] = Field(None, description=(
         ', if possible try and determine this from place_of_publication, return as a 2-letter ISO 3166-1 alpha-2 country code (e.g., "se" for Sweden, "us" for United States, "de" for Germany, "no" for Norway, "dk" for Denmark). If the country cannot be determined, return null.'
     ))
