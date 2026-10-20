@@ -12,6 +12,7 @@ import zipfile
 import requests
 from dotenv import load_dotenv
 
+from catalog_card import IpacCatalogCard, QUALITY_FIELDS
 from ocr_tesseract import close_tesseract_cache
 
 load_dotenv()
@@ -21,28 +22,9 @@ results_tsv = os.environ.get("RESULTS_TSV", "results.tsv")
 batch_pause_every = int(os.environ.get("BATCH_PAUSE_EVERY", "100"))
 batch_pause_seconds = float(os.environ.get("BATCH_PAUSE_SECONDS", "30"))
 
-# (CSV column, card JSON field) in output order; the id column is the image name
-csv_fields = [
-    ("authors", "authors"),
-    ("editors", "editors"),
-    ("title", "title"),
-    ("place_of_publication", "place_of_publication"),
-    ("year", "year_of_publication"),
-    ("edition", "edition"),
-    ("source", "source_publication"),
-    ("series", "series"),
-    ("shelf", "shelf"),
-    ("monograph", "monograph_card"),
-    ("systematic", "systematic_card"),
-    ("reference", "reference_card"),
-    ("article_reference", "article_reference_card"),
-    ("offprint", "offprint_card"),
-    ("serial_publication", "serial_publication_card"),
-    ("multipart_work", "multipart_work_card"),
-    ("needs_review", "needs_review"),
-    ("uncertain_fields", "uncertain_fields"),
-    ("handwritten_fields", "handwritten_fields"),
-]
+# CSV columns follow the IpacCatalogCard fields, with needs_review (set in code) before the quality fields;
+# the id column is the image name
+csv_fields = [name for name in IpacCatalogCard.model_fields if name not in QUALITY_FIELDS] + ["needs_review", *QUALITY_FIELDS]
 
 def csv_value(value):
     if value is None:
@@ -94,11 +76,11 @@ def open_tsv():
 
 def open_csv(csv_path):
     # utf-8-sig adds a BOM so Excel detects the encoding (å, ä, ö, ü etc.)
-    return LiveWriter(csv_path, ["id"] + [column for column, _ in csv_fields], encoding="utf-8-sig")
+    return LiveWriter(csv_path, ["id"] + csv_fields, encoding="utf-8-sig")
 
 
 def csv_row(name, card):
-    return [name] + [csv_value(card.get(field)) for _, field in csv_fields]
+    return [name] + [csv_value(card.get(field)) for field in csv_fields]
 
 
 def iter_images(img_dir, img_zip=None, tmp_dir=None):

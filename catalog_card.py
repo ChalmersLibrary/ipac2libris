@@ -61,9 +61,10 @@ class IpacCatalogCard(BaseModel):
         'Do not confuse with "Ed. by" or "edited " which indicates an Editor and should be returned as Editors, not an edition., '
         ' If edition is not found, return null'
     ))
-    format: List[str] = Field(default_factory=list, description=(
-        ' - Usually handwritten and in the form of ["4:o", "8:o", "12:o", "Fol"]. '
-        'ONLY return this if there actually is a clear format indication on the card and also include parentheses, brackets, etc. Otherwise return null. '
+    classification_code: Optional[str] = Field(None, description=(
+            ' (only in the top right corner, never the heading, normally hand written, in the format letters and '
+            'numbers, i.e. "+QC 21", almost always preceded by "+" that should not be included in response, '
+            'a code in the top right corner without a leading "+" is a shelf and not a classification_code)'
     ))
     shelf: Optional[str] = Field(None, description=(
         ' (often in the form of 1-2 handwritten letters or a square root symbol followed by digits, e.g. '
@@ -73,19 +74,10 @@ class IpacCatalogCard(BaseModel):
         'Can also be a similair code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
         'It does not always have a leading square root symbol or contain digits, i.e. can be "Q". '
         'The whole string should be returned as is, including any abbreviations - like "Br." - and spaces or square brackets. '
-        'If shelf not found, return classification_code as shelf if present. '
+        'If shelf not found, return classification_code as shelf if present, when there is also a format string, eg. "Fol." or "Br" or "Fol. Br." return this as well. '
         'If the data is ambiguous (eg. multiple shelf references) and/or it is impossible to determine or if there is a shelf reference AND multiple classification_code (sometimes in brackets) or if parts of the shelf is hard to read, please add "shelf" to uncertain_fields, set needs_review to TRUE, and return null. ' 
-        'Please note and be extra careful that handwritten "V" (or square root) can commonly look like "K" and "T" can look like or "I" with an artefact above and "1" can look like "/"! '
+        'Please note and be extra careful that handwritten "V" (or square root) can commonly look like "K" and "T" can look like or "I" with an artefact abov and "1" can look like "/"! '
         'If shelf or classification_code not found on the card, return null. '
-    ))
-    classification_code: Optional[str] = Field(None, description=(
-        ' (only in the top right corner, never the heading, normally hand written, in the format letters and '
-        'numbers, i.e. "+QC 21", almost always preceded by "+" that should not be included in response, '
-        'sometimes preceeded by a handwritten abbreviation [e.g. "br] that should not be included in response; '
-        'a code in the top right corner without a leading "+" is shelf, not classification_code)'
-    ))
-    parts: Optional[str] = Field(None, description=(
-        ' - usually preceded by "del" or "d." or "part" or "pt." or "Bd" or "Band" or "bd." or "Bd" followed by numbers, eg "Bd. 1-2", '
     ))
     items: List[str] = Field(default_factory=list, description=(
         ' (repeatable, usually located in the bottom left corner or centered, normally notated accession '
@@ -134,7 +126,7 @@ class IpacCatalogCard(BaseModel):
         'If none of these criteria is met return false'
     ))
     parts: List[str] = Field(default_factory=list, description=(
-        ' If this is a multipart work card, try and extract and (repeatable, usually preceded by "del" or "d." or "part" or "pt." or "Vol" or "vol." or "Vol" or "Bd" or "Band" or "bd." or "Bd" followed by numbers, eg "Bd. 1-2", '
+        ' If this is a multipart work card, try and extract and return the titles och descriptions of the individual parts (repeatable, usually preceded by "del" or "d." or "part" or "pt." or "Vol" or "vol." or "Vol" or "Bd" or "Band" or "bd." or "Bd" followed by numbers, eg "Bd. 1-2"). '
     ))
     monograph_card: bool = Field(False, description=(
         ', true or false, return true if all the previous are false (multipart_work_card excluded, could be true in this case) and the card has a title and author/editor, otherwise return false. Return 0 if the card is a reference card, serial publication card, or multipart work card'
