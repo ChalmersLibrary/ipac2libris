@@ -159,7 +159,7 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 * `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `vllm` (*ipac_vllm.py*) (default: `ollama`)  
 * `--error_log`- path and name of error log file   
 
-Example: `python main.py --img_zip=img_tmp/1-100.zip --json_db=cards.db --csv=./output.csv --backend=vllm --error_log error.log`   
+Example: `python main.py --img_zip=img_tmp/1-100.zip --workers 4 --json_db=cards.db --csv=./output.csv --backend=vllm --error_log error.log`   
 
 Single cards (images) can also be OCR'd and analyzed with JSON output written to screen. Good for VLM and prompt testing:       
 

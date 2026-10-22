@@ -73,6 +73,10 @@ class IpacCatalogCard(BaseModel):
         'Do not confuse with "Ed. by" or "edited " which indicates an Editor and should be returned as Editors, not an edition., '
         ' If edition is not found, return null'
     ))
+    supplement: Optional[str] = Field(None, description=(
+        ' - usually preceded by "Suppl" or "Suppl." or "Suppl. t" or "Supplement" or "Suppl. till" or "Suppl. to" or "Supplement to" or "Suppl. till" or "Suppl. till" or "Supplement till" or "Suppl. till" or "Supplement till". '
+        'Return the whole string as is, excluding the prefix (eg. "Suppl.:" ) and if supplement is not found, return null'
+    ))
     classification_code: Optional[str] = Field(None, description=(
             ' (only in the top right corner, never the heading, normally hand written, in the format letters and '
             'numbers, i.e. "+QC 21", almost always preceded by "+" that should not be included in response, '
@@ -81,15 +85,16 @@ class IpacCatalogCard(BaseModel):
     shelf: Optional[str] = Field(None, description=(
         ' (often in the form of 1-2 handwritten letters or a square root symbol followed by digits, e.g. '
         '"√" + "2023" or "Br." + "2023" or "TA 208", sometimes preceded by a handwritten abbreviation, e.g. "Br." or "hylla" or "Fol.") that should be included in response '
-        'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
-        'This can be preceeded or followed by one or more handwritten brackets or square brackets, sometimes on the lines directly above or below, i.e. "(Fol)" or [Stockholm]" or "(Fol.)" or ("Br.") or ("Fol. Br."), that should always be included in response. '
+        'or a square root symbol that should be replaced with "V " in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
+        'This can be preceeded or followed by one or more handwritten brackets or square brackets, sometimes on the lines directly above or below, i.e. "(Fol)" or [Stockholm]" or "(Fol.)" or ("Br.") or ("Fol. Br.") or ("Ligg. fol."), that should always be included in response. '
         'Can also be a similair code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
         'It does not always have a leading square root symbol or contain digits, i.e. can be "Q". '
         'The whole string should be returned as is, including any abbreviations - like "Br." - and spaces or square brackets. '
-        'If shelf not found, return classification_code as shelf if present, when there is also a format string, eg. "Fol." or "Br" or "Fol. Br." return this as well. '
+        'If shelf not found, return classification_code as shelf if present, when there is also a format string, eg. "Fol." or "Br" or "Fol. Br." or "Ligg. fol.", return this as well. '
         'If the data is ambiguous (eg. multiple shelf references) and/or it is impossible to determine or if there is a shelf reference AND multiple classification_code (sometimes in brackets) or if parts of the shelf is hard to read, please add "shelf" to uncertain_fields, set needs_review to TRUE, and return null. ' 
         'Please note and be extra careful that handwritten "V" (or square root) can commonly look like "K" and "T" can look like or "I" with an artefact abov and "1" can look like "/"! '
-        'If shelf or classification_code not found on the card, return null. '
+        'The handwritten preceeding notes are usually one of "√" or "V" or "Br." or "Fol." or "Fol. Br." OR "Ligg. Fol.", please be extra careful as they can be interpreted as something else! '
+        'If shelf or classification_code are not found on the card, return null. '
     ))
     items: List[str] = Field(default_factory=list, description=(
         ' (repeatable, usually located in the bottom left corner or centered, normally notated accession '
