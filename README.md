@@ -129,7 +129,7 @@ To use the result, point `TESSERACT_CACHE_DB` at the database file when running 
 
 ### card_db.py   
 
-With `--json_db=FILE`, *main.py* stores the card records in a DuckDB table `cards` instead of JSON files: one row per processed card, with `image_id`, `image_hash` (sha256), `vlm`, `created_at`, `error` (if the model's answer could not be parsed), one column per card field (from *catalog_card.py*; new fields get a column automatically) and the complete record in `card_json`. Re-running a card adds a new row, so earlier results are kept. The newest row per card:   
+With `--json_db=FILE`, *main.py* stores the card records in a DuckDB table `cards` (in addition to the JSON files if `--json_output` is also given): one row per processed card, with `image_id`, `image_hash` (sha256), `vlm`, `created_at`, `error` (if the model's answer could not be parsed), one column per card field (from *catalog_card.py*; new fields get a column automatically) and the complete record in `card_json`. Re-running a card adds a new row, so earlier results are kept. The newest row per card:   
 
 ```sql
 SELECT * FROM cards QUALIFY row_number() OVER (PARTITION BY image_id ORDER BY created_at DESC) = 1;
@@ -148,18 +148,18 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 
 ## CLI usage (batch)  
 
-`python main.py [--img_dir=DIR | --img_zip=FILE] [--json_output=DIR | --json_db=FILE] [--csv=FILE] [--workers=N] [--backend=ollama|vllm]`   
+`python main.py [--img_dir=DIR | --img_zip=FILE] [--json_output=DIR|FILE.zip] [--json_db=FILE] [--csv=FILE] [--workers=N] [--backend=ollama|vllm]`   
 
 * `--img_dir` — directory with the input card images (`*.jpeg`) (default: `IMG_DIR` from *.env*, else `img`)
 * `--img_zip` — read the card images (`*.jpeg`, also in subfolders) from this zip file instead of `--img_dir`, e.g. `--img_zip=img/1_100.zip`. Each image is extracted on its own to a temp folder (`TMPDIR`) and deleted after use, so only one extra file exists at a time   
-* `--json_output` — directory for the per-card JSON files (default: `./output`)
-* `--json_db` — write the card records to this DuckDB file instead of one JSON file per card in `--json_output` (see *card_db.py* above)
+* `--json_output` — directory for the per-card JSON files, or a zip file (path ending in `.zip`, e.g. `./outfiles/1-100.zip`) that each card's JSON file is added to as it finishes. An existing zip is added to, not overwritten, and the cards already in it are skipped, so an interrupted batch is resumed by rerunning the same command. The zip stays readable even if the run is killed. Cards whose OCR output couldn't be parsed are not added to the zip, so they are retried on a rerun. Can be combined with `--json_db` (default: `./output`, or none if `--json_db` is given)
+* `--json_db` — write the complete card records to this DuckDB file (see *card_db.py* above); without `--json_output`, no JSON files are written
 * `--csv` — also write selected card fields (id, authors, editors, title, place_of_publication, year, edition, source, series, shelf, the card type flags as 0/1, needs_review, uncertain_fields, handwritten_fields) to this CSV file (default: no CSV)
 * `--workers` — number of cards sent to the OCR/VLM backend in parallel (default: `1`). Only the API calls run in parallel; results are written by one thread. (use *throughput_test.py* to determine this)   
 * `--backend` — OCR/VLM backend, `ollama` (*ipac_hybrid.py*) or `vllm` (*ipac_vllm.py*) (default: `ollama`)  
 * `--error_log`- path and name of error log file   
 
-Example: `python main.py --img_zip=img_tmp/1-100.zip --workers 4 --json_db=cards.db --csv=./output.csv --backend=vllm --error_log error.log`   
+Example: `python main.py --img_zip=img_tmp/1-100.zip --workers 4 --json_db=cards.db --csv=./output.csv --json_output ./outfiles/test.zip --backend=vllm --error_log error.log`   
 
 Single cards (images) can also be OCR'd and analyzed with JSON output written to screen. Good for VLM and prompt testing:       
 
