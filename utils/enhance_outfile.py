@@ -1,18 +1,5 @@
 """Adds card data from a main.py CSV (--csv) to a Libris match file (xlsx), and writes the result as a new CSV.
 
-Rows are matched on the xlsx column card (e.g. "10006.json", without .json) and the CSV column id; an xlsx
-row can occur more than once for a card (one per edition). The output has:
-  - id (the card id) first
-  - all xlsx columns that have a value in at least one row, with shelf and classification after year
-    (the xlsx id column, the Libris link, is renamed libris_id)
-  - systematic_card, reference_card, offprint_card, article_reference_card, serial_publication_card,
-    multipart_work_card last
-  - libris_holdings, only if LIBRIS_ENH_HOLDING_LOOKUP=true in .env (default false); holdings are only looked up
-    for match_stat Single or Multiple
-
-    python utils/enhance_outfile.py --xlsx-input ./libris_outfiles/outputfile_test.xlsx \\
-        --csv_data ./output/1-100_xxx.csv --output-csv ./output/1-100_enhanced.csv
-
 Requires openpyxl (pip install openpyxl).
 """
 
@@ -29,7 +16,7 @@ holding_lookup = os.environ.get("LIBRIS_ENH_HOLDING_LOOKUP", "false").lower() ==
 
 # output column -> CSV column
 AFTER_YEAR = {"shelf": "shelf", "classification": "classification_code"}
-LAST = ["systematic_card", "reference_card", "offprint_card", "article_reference_card",
+LAST = ["monograph_card", "systematic_card", "reference_card", "offprint_card", "article_reference_card",
         "serial_publication_card", "multipart_work_card"]
 HOLDINGS_MATCH_STATS = {"Single", "Multiple"}
 
