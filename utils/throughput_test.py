@@ -17,7 +17,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import ipac_vllm
-from ocr_tesseract import tesseract_ocr
+from utils.ocr_tesseract import tesseract_ocr
 
 
 def run_card(image_path):

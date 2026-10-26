@@ -7,7 +7,7 @@ from typing import Iterator, Tuple
 
 from loguru import logger
 
-from ocr_tesseract import cache_store, image_hash, open_tesseract_cache, tesseract_ocr_bytes
+from utils.ocr_tesseract import cache_store, image_hash, open_tesseract_cache, tesseract_ocr_bytes
 
 
 def iter_zip_images(zip_archive: Path) -> Iterator[Tuple[str, bytes]]:

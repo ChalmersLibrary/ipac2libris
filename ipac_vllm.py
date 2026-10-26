@@ -8,7 +8,7 @@ import requests
 from dotenv import load_dotenv
 
 from catalog_card import IpacCatalogCard, QUALITY_FIELDS, add_review_flag, field_instructions
-from ocr_tesseract import cached_tesseract_ocr
+from utils.ocr_tesseract import cached_tesseract_ocr
 
 load_dotenv()
 

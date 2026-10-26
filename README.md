@@ -30,7 +30,7 @@ ollama pull bge-m3
 ```    
 Install required python packages    
 ```
-pip install ollama dotenv lancedb pyarrow rapidfuzz typing pydantic duckdb    
+pip install ollama dotenv lancedb pyarrow rapidfuzz typing pydantic duckdb openpyxl    
 ```   
 Install Tesseract OCR Engine       
 [download and installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html)    
@@ -67,6 +67,7 @@ Copy *env_examples* to *.env* if you want to configure some of the runtime varia
 | `VLLM_ENABLE_THINKING` | `true` to let thinking models (e.g. Qwen3.x) think first; much slower | `false` |
 | `BATCH_PAUSE_EVERY` | Pause the batch after every *n* cards. `0` disables the pause | `100` |
 | `BATCH_PAUSE_SECONDS` | Length of the pause in seconds | `30` |
+| `LIBRIS_ENH_HOLDING_LOOKUP` | `true` to add a `libris_holdings` column in *utils/enhance_outfile.py* (placeholder, not implemented yet) | `false` |
 
    
 ## Overview   
@@ -115,11 +116,11 @@ Add config parameters to *.env* and run as `python ipac_vllm.py <image path>`
 
 Please note that each card will cost two API calls (VLMOCR plus extraction). If you'd rather have one call per card, set USE_VLMOCR=false; you might also switch Tesseract back on (USE_TESSERACT=true) in that case. That's worth comparing, since a large hosted model may not need the separate VLMOCR pass.    
 
-### ocr_tesseract.py   
+### utils/ocr_tesseract.py   
 
 Tesseract OCR shared by both backends. Finds the `tesseract` program (PATH, `TESSERACT_CMD`) and caches its output in a local DuckDB, `ocr_only.db` (`TESSERACT_CACHE_DB`, empty = no cache), keyed by the image file's sha256. Each image only goes through Tesseract once, also across runs. Delete and rebuild `ocr_only.db` if changing Tesseract options.   
 
-### ocr_only.py   
+### utils/ocr_only.py   
 
 Runs only the Tesseract step for all images in a zip file, in parallel, and stores the text in the same DuckDB cache that *main.py* reads (same Tesseract settings, same table). Meant for HPC: the images are read from the zip into memory and passed to Tesseract on stdin, so no image files are written. Images already in the cache are skipped, and results are stored as they finish, so an interrupted job keeps its progress.   
 
@@ -135,13 +136,20 @@ With `--json_db=FILE`, *main.py* stores the card records in a DuckDB table `card
 SELECT * FROM cards QUALIFY row_number() OVER (PARTITION BY image_id ORDER BY created_at DESC) = 1;
 ```   
     
-### throughput_test.py   
+### utils/throughput_test.py   
 
 Measures how the vLLM server's throughput scales with the number of parallel requests, using the normal `vllm_ocr()` and the settings in *.env*, without writing any pipeline output. Use this to help choosing  `--workers`. See script for doc and options.       
       
  `python throughput_test.py [--img_dir img_tmp] [--cards 24] [--concurrency 1,2,4,8]`.     
     
-### download_images.py   
+### utils/enhance_outfile.py   
+
+Adds additional card data (inclusing Shelf and card types) from a *main.py* CSV (`--csv`) to a Libris match file (xlsx) and writes the result as a new CSV. enabled By `LIBRIS_ENH_HOLDING_LOOKUP=true` in *.env*.    
+Rows are matched on the xlsx `card` column (without `.json`) and the CSV `id`. The xlsx `id` column (the Libris link) is renamed `libris_id`. Requires `openpyxl`.   
+
+`python utils/enhance_outfile.py --xlsx-input ./libris_outfiles/outputfile_test.xlsx --csv_data ./output/1-100_xxx.csv --output-csv ./output/1-100_enhanced.csv`   
+
+### utils/download_images.py   
 
 Helper utility for batch downloading IPAC images (jpeg) to local storage, using a given range of id:s. See the actual script for more documentation and available parameters.   
 
