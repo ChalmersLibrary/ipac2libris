@@ -5,9 +5,12 @@ Requires openpyxl (pip install openpyxl).
 
 import argparse
 import csv
+import functools
 import os
+import re
 
 import openpyxl
+import requests
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -21,10 +24,33 @@ LAST = ["monograph_card", "systematic_card", "reference_card", "offprint_card", 
 HOLDINGS_MATCH_STATS = {"Single", "Multiple"}
 
 
-def libris_holdings(libris_id):
-    """Placeholder for a Libris holdings lookup of a matched record (libris_id is the Libris link,
-    e.g. https://libris.kb.se/bib/1358978). Not implemented yet: returns an empty value."""
-    return ""
+FINDHOLD_URL = "https://libris.kb.se/_findhold"
+ZIPA_LIBRARY = "https://libris.kb.se/library/Zipa"
+USER_AGENT = "cth-ipac/v1.0"
+
+
+@functools.cache
+def zipa_holding(libris_id):
+    """The first Zipa holding (a Libris link) of a matched record, or "" if it has none or the lookup fails.
+    _findhold rejects the xlsx forms (400), so they are rewritten: https://libris.kb.se/bib/1358978 (old control
+    number) -> http://libris.kb.se/bib/1358978, https://libris.kb.se/bib/xfsqmns9vs31370m -> https://libris.kb.se/xfsqmns9vs31370m."""
+    if not libris_id:
+        return ""
+    libris_id = str(libris_id).strip()
+    m = re.match(r"^https?://libris\.kb\.se/bib/(\w+)$", libris_id)
+    if m:
+        libris_id = (f"http://libris.kb.se/bib/{m.group(1)}" if m.group(1).isdigit()
+                     else f"https://libris.kb.se/{m.group(1)}")
+    try:
+        response = requests.get(FINDHOLD_URL, params={"id": libris_id, "library": ZIPA_LIBRARY},
+                                headers={"User-Agent": USER_AGENT}, timeout=30)
+        if response.status_code not in (200, 404):
+            print(f"  {libris_id}: holdings lookup returned HTTP {response.status_code}")
+        holdings = response.json() if response.status_code == 200 else []
+    except (requests.RequestException, ValueError) as e:
+        print(f"  {libris_id}: holdings lookup failed ({type(e).__name__})")
+        return ""
+    return holdings[0] if isinstance(holdings, list) and holdings else ""
 
 
 def read_xlsx(path):
@@ -61,13 +87,15 @@ def main():
     columns = ["id"]
     for h in xlsx_header:
         columns.append(h)
+        if h == "source_year" and holding_lookup:
+            columns.append("zipa_holding")
         if h == "year":
             columns.extend(AFTER_YEAR)
     if "year" not in xlsx_header:
         columns.extend(AFTER_YEAR)
+    if holding_lookup and "zipa_holding" not in columns:
+        columns.append("zipa_holding")
     columns.extend(LAST)
-    if holding_lookup:
-        columns.append("libris_holdings")
     from_csv = {**AFTER_YEAR, **{c: c for c in LAST}}
 
     missing = set()
@@ -83,8 +111,8 @@ def main():
             row = {"id": name, **{h: record.get(h) for h in xlsx_header},
                    **{out: card.get(src, "") for out, src in from_csv.items()}}
             if holding_lookup:
-                row["libris_holdings"] = (libris_holdings(record.get("libris_id"))
-                                          if record.get("match_stat") in HOLDINGS_MATCH_STATS else "")
+                row["zipa_holding"] = (zipa_holding(record.get("libris_id"))
+                                       if record.get("match_stat") in HOLDINGS_MATCH_STATS else "")
             writer.writerow("" if row[c] is None else row[c] for c in columns)
 
     print(f"Wrote {len(records)} rows to {args.output_csv}")

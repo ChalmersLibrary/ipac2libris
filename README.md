@@ -67,7 +67,7 @@ Copy *env_examples* to *.env* if you want to configure some of the runtime varia
 | `VLLM_ENABLE_THINKING` | `true` to let thinking models (e.g. Qwen3.x) think first; much slower | `false` |
 | `BATCH_PAUSE_EVERY` | Pause the batch after every *n* cards. `0` disables the pause | `100` |
 | `BATCH_PAUSE_SECONDS` | Length of the pause in seconds | `30` |
-| `LIBRIS_ENH_HOLDING_LOOKUP` | `true` to add a `libris_holdings` column in *utils/enhance_outfile.py* (placeholder, not implemented yet) | `false` |
+| `LIBRIS_ENH_HOLDING_LOOKUP` | `true` to look up the Zipa holding of matched records (`match_stat` *Single*/*Multiple*) in Libris (`_findhold`) and add it as a `zipa_holding` column after `source_year` in *utils/enhance_outfile.py* | `false` |
 
    
 ## Overview   

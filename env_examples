@@ -22,5 +22,5 @@ VLLM_TEMPERATURE=0
 VLLM_MAX_TOKENS=2000
 BATCH_PAUSE_EVERY=100
 BATCH_PAUSE_SECONDS=30
-# utils/enhance_outfile.py: add a libris_holdings column
+# utils/enhance_outfile.py: look up Zipa holdings in Libris (zipa_holding column)
 LIBRIS_ENH_HOLDING_LOOKUP=false
