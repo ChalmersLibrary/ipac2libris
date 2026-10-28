@@ -36,7 +36,11 @@ def vlmocr_ocr(image_data):
 def ollama_ocr(image_path):
     start_time = time.perf_counter()
     with open(image_path, "rb") as f:
-        image_data = base64.standard_b64encode(f.read()).decode("utf-8")
+        image_bytes = f.read()
+    if not image_bytes:
+        # an empty scan would only get a vague image decoding error from Ollama
+        raise ValueError(f"Empty image file (0 bytes): {image_path}")
+    image_data = base64.standard_b64encode(image_bytes).decode("utf-8")
 
     typed_text = cached_tesseract_ocr(image_path) if use_tesseract else None
     vlmocr_text = vlmocr_ocr(image_data) if use_vlmocr else None

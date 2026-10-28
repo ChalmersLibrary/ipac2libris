@@ -15,7 +15,8 @@ class IpacCatalogCard(BaseModel):
     authors: List[str] = Field(default_factory=list, description=(
         ' (surnames are often underlined and sometimes following the first name, "/" is often used '
         'to mark calling name, "/" should be removed and NOT replaced with blanks (spaces) in response), include commas and dots as is, ' \
-        'multiple authors are usually separated with "&" or "and" or "och" or ";" or ",", return multiple as a list'
+        'multiple authors are usually separated with "&" or "and" or "och" or ";" or ",". Only actual persons should be returned as authors, not headings like "standards" or "abstracts" or "subjects" or "annuals" or "proceedings" etc. '
+        'Return multiple authors as a list'
     ))
     editors: List[str] = Field(default_factory=list, description=(
         ' (usually preceded by "ed" or "ed." or "red." or "Ed. by"or "redaktör" or "editor") and in the form "firstname lastname" '
@@ -87,14 +88,17 @@ class IpacCatalogCard(BaseModel):
         '"√" + "2023" or "Br." + "2023" or "TA 208", sometimes preceded by a handwritten abbreviation, e.g. "Br." or "hylla" or "Fol.") that should be included in response '
         'or a square root symbol that should be replaced with "V " in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
         'This can be preceeded or followed by one or more handwritten brackets or square brackets, sometimes on the lines directly above or below, i.e. "(Fol)" or [Stockholm]" or "(Fol.)" or ("Br.") or ("Fol. Br.") or ("Ligg. fol."), that should always be included in response. '
-        'Can also be a similair code in the top right corner that does not start with "+", e.g. "VM 745" (a top right code starting with "+" is classification_code). '
+        'Can also be a similair code in the top right corner that does NOT start with "+", e.g. "VM 745". A top right code starting with "+" is classification_code, not shelf. '
         'It does not always have a leading square root symbol or contain digits, i.e. can be "Q". '
         'The whole string should be returned as is, including any abbreviations - like "Br." - and spaces or square brackets. '
-        'If shelf not found, return classification_code as shelf if present, when there is also a format string, eg. "Fol." or "Br" or "Fol. Br." or "Ligg. fol.", return this as well. '
+        'If shelf is empty or not found, return classification_code as shelf if present, when there is also a format string, eg. "Fol." or "Br" or "Fol. Br." or "Ligg. fol.", return this as well. '
         'If the data is ambiguous (eg. multiple shelf references) and/or it is impossible to determine or if there is a shelf reference AND multiple classification_code (sometimes in brackets) or if parts of the shelf is hard to read, please add "shelf" to uncertain_fields, set needs_review to TRUE, and return null. ' 
         'Please note and be extra careful that handwritten "V" (or square root) can commonly look like "K" and "T" can look like or "I" with an artefact abov and "1" can look like "/"! '
-        'The handwritten preceeding notes are usually one of "√" or "V" or "Br." or "Fol." or "Fol. Br." OR "Ligg. Fol.", please be extra careful as they can be interpreted as something else! '
+        'The handwritten preceeding notes are usually one of "√" or "V" or "Br." or (Br.)" or "Fol." or "Fol. Br." OR "Ligg. Fol.", please be extra careful as they can be interpreted as something else! '
         'If shelf or classification_code are not found on the card, return null. '
+    ))
+    shelf_combined: Optional[str] = Field(None, description=(
+        ' - if both shelf and heading has values and heading do not start with "+", please construct this as shelf + space + first word of heading, eg. "(Br.) V 224 Andersson". Return null otherwise. '
     ))
     items: List[str] = Field(default_factory=list, description=(
         ' (repeatable, usually located in the bottom left corner or centered, normally notated accession '
@@ -108,11 +112,15 @@ class IpacCatalogCard(BaseModel):
         'slashes ("/") or parentheses, eg. "=Paper. ...." or "serie: Papers - ....", please include the '
         'full string after "=" or "serie" in response (can include multiple "." and also information such as "Bd" or "Bd" or "Vol" or "Vol." followed by numbers, e.g. "Bd 1-2" when adjacent to the series title, even on a new line), '
     ))
-    reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:" or "Suppl." or "Suppl. t" or "Supplement". Author name(s) or subject on top left is usually preceeded by "+")')
-    notes: Optional[str] = None
+    reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:" or "Suppl." or "Suppl. t" or "Supplement". Author name(s) or subject on top left is usually preceeded by "+") ')
     bottom_note: Optional[str] = Field(None, description=' (bottom center, usually an acronym, e.g. ["vb" or "kh"])')
+    notes: Optional[str] = Field(None, description=' Use this for all kinds of notes, handwritten or typed, that are not included in the other fields, e.g. notes about the series, notes about the card itself, etc. ')
     is_dissertation: bool = Field(False, description=(
-        ', true or false, return true if the card describes a dissertation, indicatec by "diss." or "Diss" or "Diss" or "Avhandlingar" or "Abhandlungen" in notes or series. This is also always a monograph card, so if this is true, monograph_card should also be true.'
+        ', true or false, return true if the card describes a dissertation, indicatec by "diss." or "Diss" or "Diss" or "Avhandlingar" or "Abhandlungen" in notes or series. This is also always a monograph card, so if this is true, monograph_card should also be true. '
+    ))
+    multiple_editions: bool = Field(False, description=(
+        ', true or false, return true if the card describes multiple editions of a work on the same card, usually subsequent editions on separate rows, '
+        'sometimes indicated by a number or letter, e.g. "2." or "Andra utg." or "Ny " or "omarb" or "3rd ed." or "utökad ". Return false if the card describes a single edition or if it is a multipart work card. '
     ))
     systematic_card: bool = Field(False, description=(
         ', true or false, return true if the card only consists of a single call number and description or keywords, and no title or author/editor etc., ' \
