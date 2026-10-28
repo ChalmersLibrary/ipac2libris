@@ -36,11 +36,11 @@ class IpacCatalogCard(BaseModel):
     place_of_publication: Optional[str] = Field(None, description=(
         ' - read it from the TYPED imprint line (place, year and pages, e.g. "Stockholm 1945. 54 s."), letter by letter, '
         'and return it as typed, even if a handwritten note elsewhere on the card (e.g. the heading) has a similar word. '
-        'Only if there is no typed place, use a handwritten one, sometimes within square brackets, e.g. "[Stockholm]" or "[Uppsala]" '
+        'Only if there is no typed place, use a handwritten one." '
     ))
     place_of_publication_compact_string: Optional[str] = Field(None, description=(
         ' - the same place as place_of_publication, normalized, without square brackets, '
-        'printer notes like "(tr.Stockholm)" and trailing dots, e.g. "[Stockholm]" -> "Stockholm", '
+        'printer notes like "(tr.Stockholm)" and trailing dots, e.g. "Stockholm.." -> "Stockholm", '
         '"Umeå (tr.Stockholm)" -> "Umeå". If place_of_publication is null, return null'
     ))
     place_of_publication_normal: Optional[str] = Field(None, description=(
@@ -96,9 +96,7 @@ class IpacCatalogCard(BaseModel):
         'Please note and be extra careful that handwritten "V" (or square root) can commonly look like "K" and "T" can look like or "I" with an artefact abov and "1" can look like "/"! '
         'The handwritten preceeding notes are usually one of "√" or "V" or "Br." or (Br.)" or "Fol." or "Fol. Br." OR "Ligg. Fol.", please be extra careful as they can be interpreted as something else! '
         'If shelf or classification_code are not found on the card, return null. '
-    ))
-    shelf_combined: Optional[str] = Field(None, description=(
-        ' - if both shelf and heading has values and heading do not start with "+", please construct this as shelf + space + first word of heading, eg. "(Br.) V 224 Andersson". Return null otherwise. '
+        'Place names or acronyms in brackets (e.g. "[Stockholm]") should NOT be included in response. '
     ))
     items: List[str] = Field(default_factory=list, description=(
         ' (repeatable, usually located in the bottom left corner or centered, normally notated accession '
@@ -107,6 +105,12 @@ class IpacCatalogCard(BaseModel):
         'only accession numbers containing digits, never the bottom_note acronym [e.g. "IJ" or "kh"])'
     ))
     source_publication: Optional[str] = Field(None, description=' (usually preceded by "in:" or "i:" or "ur:")')
+    shelf_heading: Optional[str] = Field(None, description=(
+            ' - only if shelf is not null. If there is a source_publication (preceded by "i:" or "in:" or "ur:"), the shelf belongs to that publication: '
+            'return the (dotted) underlined first word of the source_publication, e.g. "Meddelelser" for "i:Meddelelser, Bygningsstatiske...", NOT the heading. '
+            'Otherwise, if heading does not start with "+", return the first word of the heading, e.g. "Andersson" for "Andersson, Fredrik". '
+            'Return null if not found or if shelf is null. '
+    ))
     series: Optional[str] = Field(None, description=(
         ' - often preceded by "=" or "serie" (should not be included in response), can be enclosed in '
         'slashes ("/") or parentheses, eg. "=Paper. ...." or "serie: Papers - ....", please include the '
