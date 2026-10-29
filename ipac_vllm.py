@@ -51,6 +51,7 @@ def chat_completion(model, prompt, image_url, response_format=None):
     if vllm_api_key:
         headers["Authorization"] = f"Bearer {vllm_api_key}"
 
+    tokens_used = 0  # prompt + completion tokens of all attempts, the cut-off one included
     for attempt in (1, 2):
         response = requests.post(
             f"{vllm_base_url}/v1/chat/completions",
@@ -59,11 +60,16 @@ def chat_completion(model, prompt, image_url, response_format=None):
             timeout=vllm_timeout
         )
         response.raise_for_status()
-        choice = response.json()["choices"][0]
+        body = response.json()
+        usage = body.get("usage") or {}
+        tokens_used += usage.get("total_tokens") or 0
+        print(f"  {model}: {usage.get('prompt_tokens')} prompt + {usage.get('completion_tokens')} completion "
+              f"= {usage.get('total_tokens')} tokens")
+        choice = body["choices"][0]
         if choice.get("finish_reason") != "length" or attempt == 2:
             break
         print(f"  Response cut off at max {vllm_max_tokens} tokens (runaway output), retrying once...")
-    return (choice["message"]["content"] or "").strip()
+    return (choice["message"]["content"] or "").strip(), tokens_used
 
 def vlmocr_ocr(image_url):
     return chat_completion(
@@ -95,7 +101,7 @@ def vllm_ocr(image_path):
     image_url = f"data:{mime_type};base64,{image_data}"
 
     typed_text = cached_tesseract_ocr(image_path) if use_tesseract else None
-    vlmocr_text = vlmocr_ocr(image_url) if use_vlmocr else None
+    vlmocr_text, tokens_used = vlmocr_ocr(image_url) if use_vlmocr else (None, 0)
 
     content_fields = [name for name in IpacCatalogCard.model_fields if name not in QUALITY_FIELDS]
 
@@ -137,7 +143,8 @@ Also include these quality/review fields:
 
 Return as JSON only, no explanation."""
 
-    text = chat_completion(vlm_model, prompt, image_url, card_response_format())
+    text, card_tokens = chat_completion(vlm_model, prompt, image_url, card_response_format())
+    tokens_used += card_tokens
 
     if text.startswith("```"):
         text = text.split("```")[1]
@@ -150,6 +157,8 @@ Return as JSON only, no explanation."""
         result["vlm"] = vlm_model
         # whole card in seconds, with ms precision, incl. the optional OCR passes
         result["processing_time"] = round(time.perf_counter() - start_time, 3)
+        # all requests for the card, incl. the optional VLMOCR pass and a retried cut-off answer
+        result["tokens_used"] = tokens_used
         return result
     except (json.JSONDecodeError, ValueError) as e:
         print(f"JSON parse error: {e}")

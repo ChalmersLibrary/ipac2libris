@@ -31,7 +31,14 @@ def vlmocr_ocr(image_data):
             "images": [image_data]
         }]
     )
-    return response["message"]["content"].strip()
+    return response["message"]["content"].strip(), response_tokens(vlmocr_model, response)
+
+def response_tokens(model, response):
+    # Ollama reports prompt and completion tokens as prompt_eval_count and eval_count
+    prompt_tokens = response.get("prompt_eval_count") or 0
+    completion_tokens = response.get("eval_count") or 0
+    print(f"  {model}: {prompt_tokens} prompt + {completion_tokens} completion = {prompt_tokens + completion_tokens} tokens")
+    return prompt_tokens + completion_tokens
 
 def ollama_ocr(image_path):
     start_time = time.perf_counter()
@@ -43,7 +50,7 @@ def ollama_ocr(image_path):
     image_data = base64.standard_b64encode(image_bytes).decode("utf-8")
 
     typed_text = cached_tesseract_ocr(image_path) if use_tesseract else None
-    vlmocr_text = vlmocr_ocr(image_data) if use_vlmocr else None
+    vlmocr_text, tokens_used = vlmocr_ocr(image_data) if use_vlmocr else (None, 0)
 
     content_fields = [name for name in IpacCatalogCard.model_fields if name not in QUALITY_FIELDS]
 
@@ -100,6 +107,7 @@ Return as JSON only, no explanation."""
     )
 
     text = response["message"]["content"].strip()
+    tokens_used += response_tokens(vlm_model, response)
 
     if text.startswith("```"):
         text = text.split("```")[1]
@@ -112,6 +120,8 @@ Return as JSON only, no explanation."""
         result["vlm"] = vlm_model
         # whole card in seconds, with ms precision, incl. the optional OCR passes
         result["processing_time"] = round(time.perf_counter() - start_time, 3)
+        # both requests for the card, incl. the optional VLMOCR pass
+        result["tokens_used"] = tokens_used
         return result
     except (json.JSONDecodeError, ValueError) as e:
         print(f"JSON parse error: {e}")

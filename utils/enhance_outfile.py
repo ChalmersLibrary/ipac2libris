@@ -18,10 +18,12 @@ load_dotenv()
 holding_lookup = os.environ.get("LIBRIS_ENH_HOLDING_LOOKUP", "false").lower() == "true"
 
 # output column -> CSV column
-AFTER_YEAR = {"shelf": "shelf", "classification": "classification_code"}
+AFTER_YEAR = {"shelf": "shelf", "shelf_heading": "shelf_heading", "classification": "classification_code"}
 LAST = ["monograph_card", "systematic_card", "reference_card", "offprint_card", "article_reference_card",
         "serial_publication_card", "multipart_work_card"]
 HOLDINGS_MATCH_STATS = {"Single", "Multiple"}
+SAFE_MATCH_STATS = {"Single", "Multiple"}
+SAFE_MIN_SIMILARITY = 0.6
 
 
 FINDHOLD_URL = "https://libris.kb.se/_findhold"
@@ -74,6 +76,27 @@ def card_id(card):
     return card[:-len(".json")] if card.endswith(".json") else card
 
 
+def number(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float("-inf")
+
+
+def safe_matches(records):
+    """Indexes of the records that are safe matches: per card (and edition) the Single row, or the Multiple row
+    with the highest similarity (the first one on a tie), if its similarity is at least SAFE_MIN_SIMILARITY.
+    zscore is not used for now."""
+    best = {}
+    for i, record in enumerate(records):
+        if record.get("match_stat") not in SAFE_MATCH_STATS:
+            continue
+        key = (card_id(record.get("card")), record.get("edition_idx"))
+        if key not in best or number(record.get("similarity")) > number(records[best[key]].get("similarity")):
+            best[key] = i
+    return {i for i in best.values() if number(records[i].get("similarity")) >= SAFE_MIN_SIMILARITY}
+
+
 def main():
     parser = argparse.ArgumentParser(description="Add card data from a main.py CSV to a Libris match file (xlsx).")
     parser.add_argument("--xlsx-input", required=True, help="Libris match file (xlsx), with a column card")
@@ -91,25 +114,29 @@ def main():
             columns.append("zipa_holding")
         if h == "year":
             columns.extend(AFTER_YEAR)
+        if h == "zscore":
+            columns.append("safe_match")
     if "year" not in xlsx_header:
         columns.extend(AFTER_YEAR)
     if holding_lookup and "zipa_holding" not in columns:
         columns.append("zipa_holding")
     columns.extend(LAST)
     from_csv = {**AFTER_YEAR, **{c: c for c in LAST}}
+    safe = safe_matches(records)
 
     missing = set()
     with open(args.output_csv, "w", encoding="utf-8-sig", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(columns)
-        for record in records:
+        for i, record in enumerate(records):
             name = card_id(record.get("card"))
             card = cards.get(name)
             if card is None:
                 missing.add(name)
                 card = {}
             row = {"id": name, **{h: record.get(h) for h in xlsx_header},
-                   **{out: card.get(src, "") for out, src in from_csv.items()}}
+                   **{out: card.get(src, "") for out, src in from_csv.items()},
+                   "safe_match": 1 if i in safe else 0}
             if holding_lookup:
                 row["zipa_holding"] = (zipa_holding(record.get("libris_id"))
                                        if record.get("match_stat") in HOLDINGS_MATCH_STATS else "")

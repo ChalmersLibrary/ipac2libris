@@ -25,8 +25,8 @@ batch_pause_every = int(os.environ.get("BATCH_PAUSE_EVERY", "100"))
 batch_pause_seconds = float(os.environ.get("BATCH_PAUSE_SECONDS", "30"))
 
 # CSV columns follow the IpacCatalogCard fields, with needs_review (set in code) before the quality fields;
-# the id column is the image name
-csv_fields = [name for name in IpacCatalogCard.model_fields if name not in QUALITY_FIELDS] + ["needs_review", *QUALITY_FIELDS]
+# the id column is the image name; tokens_used (all LLM requests for the card) is set by the backend
+csv_fields = [name for name in IpacCatalogCard.model_fields if name not in QUALITY_FIELDS] + ["needs_review", *QUALITY_FIELDS, "tokens_used"]
 
 def csv_value(value):
     if value is None:
