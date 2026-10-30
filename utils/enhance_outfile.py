@@ -20,7 +20,7 @@ holding_lookup = os.environ.get("LIBRIS_ENH_HOLDING_LOOKUP", "false").lower() ==
 # output column -> CSV column
 AFTER_YEAR = {"shelf": "shelf", "shelf_heading": "shelf_heading", "classification": "classification_code"}
 LAST = ["monograph_card", "systematic_card", "reference_card", "offprint_card", "article_reference_card",
-        "serial_publication_card", "multipart_work_card","tokens_used"]
+        "serial_publication_card", "multipart_work_card", "tokens_sent", "tokens_received"]
 HOLDINGS_MATCH_STATS = {"Single", "Multiple"}
 SAFE_MATCH_STATS = {"Single", "Multiple"}
 SAFE_MIN_SIMILARITY = 0.6

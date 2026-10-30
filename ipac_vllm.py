@@ -51,7 +51,8 @@ def chat_completion(model, prompt, image_url, response_format=None):
     if vllm_api_key:
         headers["Authorization"] = f"Bearer {vllm_api_key}"
 
-    tokens_used = 0  # prompt + completion tokens of all attempts, the cut-off one included
+    # prompt (sent) and completion (received) tokens of all attempts, the cut-off one included
+    tokens_sent = tokens_received = 0
     for attempt in (1, 2):
         response = requests.post(
             f"{vllm_base_url}/v1/chat/completions",
@@ -62,14 +63,14 @@ def chat_completion(model, prompt, image_url, response_format=None):
         response.raise_for_status()
         body = response.json()
         usage = body.get("usage") or {}
-        tokens_used += usage.get("total_tokens") or 0
-        print(f"  {model}: {usage.get('prompt_tokens')} prompt + {usage.get('completion_tokens')} completion "
-              f"= {usage.get('total_tokens')} tokens")
+        tokens_sent += usage.get("prompt_tokens") or 0
+        tokens_received += usage.get("completion_tokens") or 0
+        print(f"  {model}: {usage.get('prompt_tokens')} tokens sent, {usage.get('completion_tokens')} received")
         choice = body["choices"][0]
         if choice.get("finish_reason") != "length" or attempt == 2:
             break
         print(f"  Response cut off at max {vllm_max_tokens} tokens (runaway output), retrying once...")
-    return (choice["message"]["content"] or "").strip(), tokens_used
+    return (choice["message"]["content"] or "").strip(), (tokens_sent, tokens_received)
 
 def vlmocr_ocr(image_url):
     return chat_completion(
@@ -101,7 +102,7 @@ def vllm_ocr(image_path):
     image_url = f"data:{mime_type};base64,{image_data}"
 
     typed_text = cached_tesseract_ocr(image_path) if use_tesseract else None
-    vlmocr_text, tokens_used = vlmocr_ocr(image_url) if use_vlmocr else (None, 0)
+    vlmocr_text, (tokens_sent, tokens_received) = vlmocr_ocr(image_url) if use_vlmocr else (None, (0, 0))
 
     content_fields = [name for name in IpacCatalogCard.model_fields if name not in QUALITY_FIELDS]
 
@@ -143,8 +144,9 @@ Also include these quality/review fields:
 
 Return as JSON only, no explanation."""
 
-    text, card_tokens = chat_completion(vlm_model, prompt, image_url, card_response_format())
-    tokens_used += card_tokens
+    text, (card_sent, card_received) = chat_completion(vlm_model, prompt, image_url, card_response_format())
+    tokens_sent += card_sent
+    tokens_received += card_received
 
     if text.startswith("```"):
         text = text.split("```")[1]
@@ -158,7 +160,8 @@ Return as JSON only, no explanation."""
         # whole card in seconds, with ms precision, incl. the optional OCR passes
         result["processing_time"] = round(time.perf_counter() - start_time, 3)
         # all requests for the card, incl. the optional VLMOCR pass and a retried cut-off answer
-        result["tokens_used"] = tokens_used
+        result["tokens_sent"] = tokens_sent
+        result["tokens_received"] = tokens_received
         return result
     except (json.JSONDecodeError, ValueError) as e:
         print(f"JSON parse error: {e}")
