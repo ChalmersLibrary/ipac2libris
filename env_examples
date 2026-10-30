@@ -8,6 +8,7 @@ USE_TESSERACT=false
 TESSERACT_CACHE_DB=ocr_only.db
 USE_VLMOCR=false
 VLMOCR_MODEL=richardyoung/olmocr2:7b-q8
+# per-card status file of main.py (default results.tsv); empty = no results TSV
 RESULTS_TSV=
 IMG_DIR=img
 OUT_DIR=out

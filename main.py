@@ -19,7 +19,8 @@ from utils.ocr_tesseract import close_tesseract_cache
 
 load_dotenv()
 
-results_tsv = os.environ.get("RESULTS_TSV", "results.tsv")
+# empty = no results TSV
+results_tsv = os.environ.get("RESULTS_TSV", "results.tsv").strip()
 # Pause the batch every BATCH_PAUSE_EVERY cards for BATCH_PAUSE_SECONDS, to not exhaust the API (0 disables)
 batch_pause_every = int(os.environ.get("BATCH_PAUSE_EVERY", "100"))
 batch_pause_seconds = float(os.environ.get("BATCH_PAUSE_SECONDS", "30"))
@@ -186,15 +187,19 @@ def record_card(name, image_path, card, error, vlm_model, json_output, tsv, card
         if error_log:
             error_log.writerow((name, datetime.datetime.now().isoformat(timespec="seconds"), error_type, message))
 
+    def tsv_row(*row):
+        if tsv:
+            tsv.writerow(row)
+
     if isinstance(error, requests.exceptions.Timeout):
         print(f"  {name}: timeout, no response from the LLM API within the time limit, skipping card ({error})")
-        tsv.writerow((name, "", "", "", vlm_model, "Error", f"OCR timed out: {error}"))
+        tsv_row(name, "", "", "", vlm_model, "Error", f"OCR timed out: {error}")
         log_error(type(error).__name__, error_message(error))
         return
     if error is not None:
         message = error_message(error)
         print(f"  {name}: OCR failed: {message}")
-        tsv.writerow((name, "", "", "", vlm_model, "Error", f"OCR failed: {message}"))
+        tsv_row(name, "", "", "", vlm_model, "Error", f"OCR failed: {message}")
         status = getattr(getattr(error, "response", None), "status_code", None)
         log_error(f"{type(error).__name__} {status}" if status else type(error).__name__, message)
         return
@@ -214,14 +219,14 @@ def record_card(name, image_path, card, error, vlm_model, json_output, tsv, card
     card_vlm = card.get("vlm", vlm_model)
 
     if card.get("error"):
-        tsv.writerow((name, title, year, monograph_card, card_vlm, "Error", f"OCR returned no parseable JSON: {card.get('raw', '')[:200]}"))
+        tsv_row(name, title, year, monograph_card, card_vlm, "Error", f"OCR returned no parseable JSON: {card.get('raw', '')[:200]}")
         log_error("ParseError", f"OCR returned no parseable JSON: {' '.join(card.get('raw', '').split())[:200]}")
         return
 
     if card_csv:
         card_csv.writerow(csv_row(name, card))
 
-    tsv.writerow((name, title, year, monograph_card, card_vlm, "OK", ""))
+    tsv_row(name, title, year, monograph_card, card_vlm, "OK", "")
 
 
 def process_images(img_dir, json_output, backend, tsv, card_csv=None, img_zip=None, card_db=None, workers=1, error_log=None):
@@ -297,7 +302,7 @@ def parse_args():
 
 if __name__ == "__main__":
     args = parse_args()
-    tsv = open_tsv()
+    tsv = open_tsv() if results_tsv else None
     card_csv = open_csv(args.csv) if args.csv else None
     error_log = open_error_log(args.error_log) if args.error_log else None
     card_db = json_output = None
@@ -309,8 +314,10 @@ if __name__ == "__main__":
     try:
         process_images(args.img_dir, json_output, args.backend, tsv, card_csv, args.img_zip, card_db, args.workers, error_log)
     finally:
-        tsv.close()
-        print(f"\nWrote {tsv.count} rows to {tsv.path}")
+        print()
+        if tsv:
+            tsv.close()
+            print(f"Wrote {tsv.count} rows to {tsv.path}")
         if card_csv:
             card_csv.close()
             print(f"Wrote {card_csv.count} rows to {card_csv.path}")
