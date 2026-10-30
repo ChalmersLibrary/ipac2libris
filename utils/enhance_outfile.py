@@ -8,6 +8,7 @@ import csv
 import functools
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 import openpyxl
 import requests
@@ -24,16 +25,19 @@ LAST = ["monograph_card", "systematic_card", "reference_card", "offprint_card", 
 HOLDINGS_MATCH_STATS = {"Single", "Multiple"}
 SAFE_MATCH_STATS = {"Single", "Multiple"}
 SAFE_MIN_SIMILARITY = 0.6
+# output column -> library sigel
+HOLDINGS = {"zipa_holding": "Zipa", "z_holding": "Z", "za_holding": "Za"}
 
 
 FINDHOLD_URL = "https://libris.kb.se/_findhold"
-ZIPA_LIBRARY = "https://libris.kb.se/library/Zipa"
+LIBRARY_URL = "https://libris.kb.se/library/{}"
 USER_AGENT = "cth-ipac/v1.0"
 
 
 @functools.cache
-def zipa_holding(libris_id):
-    """The first Zipa holding (a Libris link) of a matched record, or "" if it has none or the lookup fails.
+def library_holding(libris_id, sigel):
+    """The first holding (a Libris link) of a matched record at the library with the given sigel (e.g. "Zipa"),
+    or "" if it has none or the lookup fails.
     _findhold rejects the xlsx forms (400), so they are rewritten: https://libris.kb.se/bib/1358978 (old control
     number) -> http://libris.kb.se/bib/1358978, https://libris.kb.se/bib/xfsqmns9vs31370m -> https://libris.kb.se/xfsqmns9vs31370m."""
     if not libris_id:
@@ -44,13 +48,13 @@ def zipa_holding(libris_id):
         libris_id = (f"http://libris.kb.se/bib/{m.group(1)}" if m.group(1).isdigit()
                      else f"https://libris.kb.se/{m.group(1)}")
     try:
-        response = requests.get(FINDHOLD_URL, params={"id": libris_id, "library": ZIPA_LIBRARY},
+        response = requests.get(FINDHOLD_URL, params={"id": libris_id, "library": LIBRARY_URL.format(sigel)},
                                 headers={"User-Agent": USER_AGENT}, timeout=30)
         if response.status_code not in (200, 404):
-            print(f"  {libris_id}: holdings lookup returned HTTP {response.status_code}")
+            print(f"  {libris_id} ({sigel}): holdings lookup returned HTTP {response.status_code}")
         holdings = response.json() if response.status_code == 200 else []
     except (requests.RequestException, ValueError) as e:
-        print(f"  {libris_id}: holdings lookup failed ({type(e).__name__})")
+        print(f"  {libris_id} ({sigel}): holdings lookup failed ({type(e).__name__})")
         return ""
     return holdings[0] if isinstance(holdings, list) and holdings else ""
 
@@ -105,27 +109,30 @@ def main():
     args = parser.parse_args()
 
     xlsx_header, records = read_xlsx(args.xlsx_input)
+    if "card" not in xlsx_header:
+        parser.error(f"{args.xlsx_input} has no column card (an already enhanced file?)")
     cards = read_csv(args.csv_data)
 
     columns = ["id"]
     for h in xlsx_header:
         columns.append(h)
         if h == "source_year" and holding_lookup:
-            columns.append("zipa_holding")
+            columns.extend(HOLDINGS)
         if h == "year":
             columns.extend(AFTER_YEAR)
         if h == "zscore":
             columns.append("safe_match")
     if "year" not in xlsx_header:
         columns.extend(AFTER_YEAR)
-    if holding_lookup and "zipa_holding" not in columns:
-        columns.append("zipa_holding")
+    if holding_lookup and "source_year" not in xlsx_header:
+        columns.extend(HOLDINGS)
     columns.extend(LAST)
     from_csv = {**AFTER_YEAR, **{c: c for c in LAST}}
     safe = safe_matches(records)
 
     missing = set()
-    with open(args.output_csv, "w", encoding="utf-8-sig", newline="") as f:
+    with (open(args.output_csv, "w", encoding="utf-8-sig", newline="") as f,
+          ThreadPoolExecutor(max_workers=len(HOLDINGS)) as pool):
         writer = csv.writer(f)
         writer.writerow(columns)
         for i, record in enumerate(records):
@@ -138,8 +145,13 @@ def main():
                    **{out: card.get(src, "") for out, src in from_csv.items()},
                    "safe_match": 1 if i in safe else 0}
             if holding_lookup:
-                row["zipa_holding"] = (zipa_holding(record.get("libris_id"))
-                                       if record.get("match_stat") in HOLDINGS_MATCH_STATS else "")
+                if record.get("match_stat") in HOLDINGS_MATCH_STATS:
+                    # one lookup per library, in parallel
+                    libris_id = record.get("libris_id")
+                    row.update(zip(HOLDINGS, pool.map(lambda sigel: library_holding(libris_id, sigel),
+                                                      HOLDINGS.values())))
+                else:
+                    row.update(dict.fromkeys(HOLDINGS, ""))
             writer.writerow("" if row[c] is None else row[c] for c in columns)
 
     print(f"Wrote {len(records)} rows to {args.output_csv}")
