@@ -148,7 +148,7 @@ Adds additional card data (inclusing Shelf and card types) from a *main.py* CSV 
 Rows are matched on the xlsx `card` column (without `.json`) and the CSV `id`. The xlsx `id` column (the Libris link) is renamed `libris_id`. Requires `openpyxl`.   
 A `safe_match` column (1/0) is added after `zscore`: 1 for a *Single* match, or the *Multiple* match with the highest `similarity` for the card, if that `similarity` is at least 0.6 (`zscore` is not used).   
 
-`python utils/enhance_outfile.py --xlsx-input ./libris_outfiles/outputfile_test.xlsx --csv_data ./output/1-100_xxx.csv --output-csv ./output/1-100_enhanced.csv`   
+`python utils/enhance_outfile.py --xlsx-input ./libris_outfiles/outputfile_test.xlsx --csv_data ./output/1-100_xxx.csv --output-csv ./output/1-100_enhanced.csv --output-xlsx ./output/1-100_enhanced.xlsx`   
 
 ### utils/download_images.py   
 

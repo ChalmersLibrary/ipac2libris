@@ -1,4 +1,5 @@
-"""Adds card data from a main.py CSV (--csv) to a Libris match file (xlsx), and writes the result as a new CSV.
+"""Adds card data from a main.py CSV (--csv) to a Libris match file (xlsx), and writes the result as a new CSV
+(--output-csv) or XLSX (--output-xlsx).
 
 Requires openpyxl (pip install openpyxl).
 """
@@ -87,6 +88,16 @@ def number(value):
         return float("-inf")
 
 
+def cell_value(value):
+    """value as an xlsx cell: numeric strings from the CSV ("1", "1944", "0.85") become numbers, unless they have
+    a leading zero, "" becomes an empty cell."""
+    if value == "":
+        return None
+    if isinstance(value, str) and re.fullmatch(r"-?(0|[1-9]\d*)(\.\d+)?", value):
+        return float(value) if "." in value else int(value)
+    return value
+
+
 def safe_matches(records):
     """Indexes of the records that are safe matches: per card (and edition) the Single row, or the Multiple row
     with the highest similarity (the first one on a tie), if its similarity is at least SAFE_MIN_SIMILARITY.
@@ -105,8 +116,11 @@ def main():
     parser = argparse.ArgumentParser(description="Add card data from a main.py CSV to a Libris match file (xlsx).")
     parser.add_argument("--xlsx-input", required=True, help="Libris match file (xlsx), with a column card")
     parser.add_argument("--csv_data", required=True, help="CSV written by main.py --csv, with a column id")
-    parser.add_argument("--output-csv", required=True, help="CSV file to write")
+    output = parser.add_mutually_exclusive_group(required=True)
+    output.add_argument("--output-csv", help="CSV file to write")
+    output.add_argument("--output-xlsx", help="XLSX file to write")
     args = parser.parse_args()
+    output_path = args.output_csv or args.output_xlsx
 
     xlsx_header, records = read_xlsx(args.xlsx_input)
     if "card" not in xlsx_header:
@@ -131,10 +145,8 @@ def main():
     safe = safe_matches(records)
 
     missing = set()
-    with (open(args.output_csv, "w", encoding="utf-8-sig", newline="") as f,
-          ThreadPoolExecutor(max_workers=len(HOLDINGS)) as pool):
-        writer = csv.writer(f)
-        writer.writerow(columns)
+    rows = []
+    with ThreadPoolExecutor(max_workers=len(HOLDINGS)) as pool:
         for i, record in enumerate(records):
             name = card_id(record.get("card"))
             card = cards.get(name)
@@ -152,9 +164,22 @@ def main():
                                                       HOLDINGS.values())))
                 else:
                     row.update(dict.fromkeys(HOLDINGS, ""))
-            writer.writerow("" if row[c] is None else row[c] for c in columns)
+            rows.append(["" if row[c] is None else row[c] for c in columns])
 
-    print(f"Wrote {len(records)} rows to {args.output_csv}")
+    if args.output_xlsx:
+        wb = openpyxl.Workbook(write_only=True)
+        ws = wb.create_sheet()
+        ws.append(columns)
+        for row in rows:
+            ws.append([cell_value(v) for v in row])
+        wb.save(args.output_xlsx)
+    else:
+        with open(args.output_csv, "w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(columns)
+            writer.writerows(rows)
+
+    print(f"Wrote {len(records)} rows to {output_path}")
     if missing:
         print(f"{len(missing)} cards not found in {args.csv_data}: {', '.join(sorted(missing, key=lambda s: (len(s), s)))}")
 
