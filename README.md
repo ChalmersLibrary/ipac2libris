@@ -1,6 +1,6 @@
 # ipac2libris   
 
-App for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) for matching with existing records in the Swedish national library catalog [Libris](https://libris.kb.se/en). The actual matching against Libris will be done in a secondary step.       
+App for extracting structured quality data from previously scanned library cards in [Chalmers IPAC](https://ipac.lib.chalmers.se/chalmers-kat65/index.jsf) for matching with existing records in the Swedish national library catalog [Libris](https://libris.kb.se/en). The actual matching against Libris will be done in a secondary step, using [matching-tool-rs](https://github.com/ub-digit/matching-tool-rs).       
 
 ## Requirements      
 
