@@ -1,5 +1,5 @@
 """Adds card data from a main.py CSV (--csv) to a Libris match file (xlsx), and writes the result as a new CSV
-(--output-csv) or XLSX (--output-xlsx).
+(--output-csv) and/or XLSX (--output-xlsx).
 
 Requires openpyxl (pip install openpyxl).
 """
@@ -116,11 +116,11 @@ def main():
     parser = argparse.ArgumentParser(description="Add card data from a main.py CSV to a Libris match file (xlsx).")
     parser.add_argument("--xlsx-input", required=True, help="Libris match file (xlsx), with a column card")
     parser.add_argument("--csv_data", required=True, help="CSV written by main.py --csv, with a column id")
-    output = parser.add_mutually_exclusive_group(required=True)
-    output.add_argument("--output-csv", help="CSV file to write")
-    output.add_argument("--output-xlsx", help="XLSX file to write")
+    parser.add_argument("--output-csv", help="CSV file to write")
+    parser.add_argument("--output-xlsx", help="XLSX file to write (can be combined with --output-csv)")
     args = parser.parse_args()
-    output_path = args.output_csv or args.output_xlsx
+    if not (args.output_csv or args.output_xlsx):
+        parser.error("at least one of --output-csv and --output-xlsx is required")
 
     xlsx_header, records = read_xlsx(args.xlsx_input)
     if "card" not in xlsx_header:
@@ -173,13 +173,14 @@ def main():
         for row in rows:
             ws.append([cell_value(v) for v in row])
         wb.save(args.output_xlsx)
-    else:
+        print(f"Wrote {len(records)} rows to {args.output_xlsx}")
+    if args.output_csv:
         with open(args.output_csv, "w", encoding="utf-8-sig", newline="") as f:
             writer = csv.writer(f)
             writer.writerow(columns)
             writer.writerows(rows)
+        print(f"Wrote {len(records)} rows to {args.output_csv}")
 
-    print(f"Wrote {len(records)} rows to {output_path}")
     if missing:
         print(f"{len(missing)} cards not found in {args.csv_data}: {', '.join(sorted(missing, key=lambda s: (len(s), s)))}")
 
