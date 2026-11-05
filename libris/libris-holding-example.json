@@ -14,7 +14,7 @@
         "@id": "https://libris.kb.se/library/Zipa"
       },
       "itemOf": {
-        "@id": "https://libris-stg.kb.se/vc5rjbs653k01lc#it"
+        "@id": "https://libris-stg.kb.se/cwpvzgrp2ddg0gg#it"
       },
       "hasComponent": [
         {
@@ -22,23 +22,17 @@
           "heldBy": {
             "@id": "https://libris.kb.se/library/Zipa"
           },
-          "hasNote": [
-            {
-              "@type": "Note",
-              "label": ["Detta är bara ett test..."]
-            }
-          ],
           "shelfMark": {
             "@type": "ShelfMark",
-            "label": ["(Fol.) AS"]
+            "label": ["V419 Brenner"]
           },
-          "shelfLabel": "Skrifter. Universitetet i Bergen. 23."
+          "cataloguersNote": ["9957"]
         }
       ],
       "isPrimaryTopicOf": [
         {
           "uri": [
-            "https://ipac.lib.chalmers.se/chalmers-kat65/ipac/view.jsf?catId=1&pos=1168"
+            "https://ipac.lib.chalmers.se/chalmers-kat65/ipac/view.jsf?catId=1&pos=9957"
           ],
           "@type": "Document",
           "marc:publicNote": ["Katalogkort"]

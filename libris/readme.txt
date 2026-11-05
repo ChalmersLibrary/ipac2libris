@@ -16,7 +16,7 @@ Create a new item (holding) request:
 
 BASE_URL: https://libris.kb.se/data (PROD), https://libris-stg.kb.se/data (STAGING)
 
-Note the TEMPIDs and that the old Libris ID will need to be replaced with the new ID.
+Note the TEMPIDs and that the old Libris ID will need to be replaced with the new ID (if needed, needs to be checked for each request).
 
 Working example:
 
@@ -42,7 +42,7 @@ curl --request POST \
         "@id": "https://libris.kb.se/library/Zipa"
       },
       "itemOf": {
-        "@id": "https://libris-stg.kb.se/vc5rjbs653k01lc#it"
+        "@id": "https://libris-stg.kb.se/cwpvzgrp2ddg0gg#it"
       },
       "hasComponent": [
         {
@@ -50,23 +50,17 @@ curl --request POST \
           "heldBy": {
             "@id": "https://libris.kb.se/library/Zipa"
           },
-          "hasNote": [
-            {
-              "@type": "Note",
-              "label": ["Detta är bara ett test..."]
-            }
-          ],
           "shelfMark": {
             "@type": "ShelfMark",
-            "label": ["(Fol.) AS"]
+            "label": ["V419 Brenner"]
           },
-          "shelfLabel": "Skrifter. Universitetet i Bergen. 23."
+          "cataloguersNote": ["9957"]
         }
       ],
       "isPrimaryTopicOf": [
         {
           "uri": [
-            "https://ipac.lib.chalmers.se/chalmers-kat65/ipac/view.jsf?catId=1&pos=1168"
+            "https://ipac.lib.chalmers.se/chalmers-kat65/ipac/view.jsf?catId=1&pos=9957"
           ],
           "@type": "Document",
           "marc:publicNote": ["Katalogkort"]
