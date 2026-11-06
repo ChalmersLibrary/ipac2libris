@@ -148,6 +148,7 @@ Adds additional card data (inclusing Shelf and card types) from a *main.py* CSV 
 Also performs a lookup of existing Libris holdings, using Libris API service. This is enabled by `LIBRIS_ENH_HOLDING_LOOKUP=true` in *.env*.    
 Rows are matched on the xlsx `card` (id) column and the CSV `id`. The xlsx `id` column (the Libris link) is renamed `libris_id`. Requires `openpyxl`.   
 A `safe_match` is added: 1 for a *Single* match, or the *Multiple* match with the highest `similarity` for the card, if that `similarity` is at least 0.6 (`zscore` is not currently used here). See script for more doc and options.   
+A `shelf_label` is added after `shelf_heading`: the shelf arrangement used in the library, built from `shelf` (or `classification` if the card has no shelf) and `shelf_heading` by the local shelving rules, e.g. `QA 431` + `Achisier` -> `QAp Achisier`, `(Br.) QC703` -> `(Br.) QC ...`, `√5961` -> `V5961` (see `shelf_label()` for all rules).   
 
 `python utils/enhance_outfile.py --xlsx-input ./libris_outfiles/outputfile_test.xlsx --csv_data ./output/1-100_xxx.csv --output-csv ./output/1-100_enhanced.csv --output-xlsx ./output/1-100_enhanced.xlsx`   
 

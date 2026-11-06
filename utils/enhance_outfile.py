@@ -30,6 +30,57 @@ SAFE_MIN_SIMILARITY = 0.6
 HOLDINGS = {"zipa_holding": "Zipa", "z_holding": "Z", "za_holding": "Za"}
 
 
+# format notes that are always kept in front of the shelf code, e.g. "(Fol. Br.) TK"
+FORMAT_NOTE = re.compile(r"\(?\s*(?:ligg\.?\s*)?(?:fol|br)\b\.?(?:\s*,?\s*(?:fol|br)\b\.?)?\s*\)?,?", re.IGNORECASE)
+SHELF_CODE = re.compile(r"([A-Za-z]+)\s*\.?\s*(\d{1,5})?")
+RUNNING_NUMBER = re.compile(r"(?:V|√)\s*(\d+)")
+
+
+def format_note(text):
+    words = text.lower()
+    note = "Fol. Br." if "fol" in words and "br" in words else "Fol." if "fol" in words else "Br."
+    return f"({'Ligg. ' if 'ligg' in words else ''}{note})"
+
+
+def shelf_label(shelf, classification, heading):
+    """The shelf arrangement used in the library, e.g. "QA 431" + "Achisier" -> "QAp Achisier":
+    - the shelf, or the classification when the card has no shelf
+    - (Br.), (Fol.), (Fol. Br.) are kept in front of the code
+    - √ or V + running number -> V + number (no heading)
+    - AS -> Ap, QD -> QDb, VK/VM + number ending in 1 or 2 -> Vp
+    - letters + 1-4 digits ending in 1 or 2 -> letters + p, otherwise only the letters
+    - the shelf heading is added after the code"""
+    text = (shelf or classification or "").strip()
+    if not text:
+        return ""
+    notes = FORMAT_NOTE.findall(text)
+    prefix = format_note(" ".join(notes)) + " " if notes else ""
+    # leave out the format notes and anything else in brackets, e.g. "QDb (QD 931)"
+    text = re.sub(r"[(\[][^)\]]*[)\]]", " ", FORMAT_NOTE.sub(" ", text)).strip(" .,/()[]")
+    if not text and classification and classification.strip() != (shelf or "").strip():
+        # a shelf with only a format note, e.g. "(Br.)": the code comes from the classification
+        return shelf_label(f"{prefix}{classification}", "", heading)
+
+    running = RUNNING_NUMBER.fullmatch(text)
+    if running:
+        return f"{prefix}V{running.group(1)}"
+    code = SHELF_CODE.match(text)
+    if not code:
+        # e.g. "Ligg. fol. 409": no shelf code to arrange by
+        return (prefix + text).strip()
+    letters, digits = code.group(1).upper(), code.group(2) or ""
+    periodical = 1 <= len(digits) <= 4 and digits[-1] in "12"
+    if letters == "AS":
+        label = "Ap"
+    elif letters in ("QD", "QDB"):
+        label = "QDb"
+    elif letters in ("VK", "VM"):
+        label = "Vp" if periodical else letters
+    else:
+        label = letters + "p" if periodical else letters
+    return f"{prefix}{label} {heading or ''}".strip()
+
+
 FINDHOLD_URL = "https://libris.kb.se/_findhold"
 LIBRARY_URL = "https://libris.kb.se/library/{}"
 USER_AGENT = "cth-ipac/v1.0"
@@ -141,6 +192,7 @@ def main():
     if holding_lookup and "source_year" not in xlsx_header:
         columns.extend(HOLDINGS)
     columns.extend(LAST)
+    columns.insert(columns.index("shelf_heading") + 1, "shelf_label")
     from_csv = {**AFTER_YEAR, **{c: c for c in LAST}}
     safe = safe_matches(records)
 
@@ -155,7 +207,9 @@ def main():
                 card = {}
             row = {"id": name, **{h: record.get(h) for h in xlsx_header},
                    **{out: card.get(src, "") for out, src in from_csv.items()},
-                   "safe_match": 1 if i in safe else 0}
+                   "safe_match": 1 if i in safe else 0,
+                   "shelf_label": shelf_label(card.get("shelf"), card.get("classification_code"),
+                                              card.get("shelf_heading"))}
             if holding_lookup:
                 if record.get("match_stat") in HOLDINGS_MATCH_STATS:
                     # one lookup per library, in parallel
