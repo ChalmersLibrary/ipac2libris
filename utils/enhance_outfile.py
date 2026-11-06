@@ -12,6 +12,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 
 import openpyxl
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 import requests
 from dotenv import load_dotenv
 
@@ -20,10 +21,11 @@ load_dotenv()
 holding_lookup = os.environ.get("LIBRIS_ENH_HOLDING_LOOKUP", "false").lower() == "true"
 
 # output column -> CSV column
-AFTER_YEAR = {"shelf": "shelf", "shelf_heading": "shelf_heading", "classification": "classification_code"}
-LAST = ["monograph_card", "systematic_card", "reference_card", "offprint_card", "article_reference_card",
+AFTER_YEAR = {"shelf": "shelf", "shelf_heading": "shelf_heading", "classification": "classification_code",
+              "source_publication": "source_publication"}
+LAST = ["multiple_editions", "monograph_card", "systematic_card", "reference_card", "offprint_card", "article_reference_card",
         "serial_publication_card", "multipart_work_card", "tokens_sent", "tokens_received"]
-HOLDINGS_MATCH_STATS = {"Single", "Multiple"}
+HOLDINGS_MATCH_STATS = {"Single", "Multiple", "Unqualified"}
 SAFE_MATCH_STATS = {"Single", "Multiple"}
 SAFE_MIN_SIMILARITY = 0.6
 # output column -> library sigel
@@ -146,6 +148,9 @@ def cell_value(value):
         return None
     if isinstance(value, str) and re.fullmatch(r"-?(0|[1-9]\d*)(\.\d+)?", value):
         return float(value) if "." in value else int(value)
+    if isinstance(value, str):
+        # control characters (e.g. a LaTeX "\frac" read as a form feed) are not allowed in xlsx
+        return ILLEGAL_CHARACTERS_RE.sub("", value)
     return value
 
 
@@ -193,7 +198,8 @@ def main():
         columns.extend(HOLDINGS)
     columns.extend(LAST)
     columns.insert(columns.index("shelf_heading") + 1, "shelf_label")
-    from_csv = {**AFTER_YEAR, **{c: c for c in LAST}}
+    columns.insert(columns.index("title") + 1 if "title" in columns else len(columns), "remainder_of_title")
+    from_csv = {**AFTER_YEAR, **{c: c for c in LAST}, "remainder_of_title": "remainder_of_title"}
     safe = safe_matches(records)
 
     missing = set()

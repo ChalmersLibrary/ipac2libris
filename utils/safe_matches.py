@@ -2,7 +2,8 @@
 directory into an Excel file: a Summary sheet and one sheet per tier, with all original columns plus check_score,
 check_notes and reason.
 
-Left out: reference_card=1 and match_stat "No match". The card fields (title, author, location, year) are compared
+Left out: matched cards with reference_card=1. Cards with match_stat "No match" (reference cards too) get a sheet of
+their own (no check, Libris fields empty), not counted as matches. The card fields (title, author, location, year) are compared
 with source_*; a good match is title >= 0.85, year within one year and an author that is not different, or
 title >= 0.75, year within one year and a matching author. A one-word title (on either side) also needs a matching
 author. Location is only supporting evidence (it is part of check_score but not of the decision).
@@ -28,6 +29,7 @@ from difflib import SequenceMatcher
 from itertools import groupby
 
 import openpyxl
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
@@ -52,6 +54,7 @@ TIERS = {
           "Review: a second record of the same work (another edition, print or reprint)"),
     "5": ("5 unqualified ok", "F2F2F2", "Unqualified match (low similarity), but a good match on the fields",
           "Spot-check before accepting"),
+    "no": ("No match", "F4CCCC", "No Libris match (reference cards included, see Reason)", "Catalogue manually"),
 }
 GREY = PatternFill("solid", fgColor="D9D9D9")
 LINK = Font(color="0563C1", underline="single")
@@ -208,10 +211,18 @@ def select(group):
     return picked
 
 
+def full_title(row):
+    """The card title with its remainder: "Kemi" + "en lärobok" -> "Kemi en lärobok"."""
+    return " ".join(p for p in (row["title"].strip(), (row.get("remainder_of_title") or "").strip()) if p)
+
+
 def number(value):
     """Numeric strings as numbers in the xlsx (no "number stored as text"); others as they are."""
     if isinstance(value, str) and re.fullmatch(r"-?(0|[1-9]\d*)(\.\d+)?", value):
         return float(value) if "." in value else int(value)
+    if isinstance(value, str):
+        # control characters (e.g. a LaTeX "\frac" read as a form feed) are not allowed in xlsx
+        value = ILLEGAL_CHARACTERS_RE.sub("", value)
     return value if value != "" else None
 
 
@@ -249,7 +260,7 @@ def write_xlsx(path, tiers, columns, summary):
             cell.fill = PatternFill("solid", fgColor=colour)
         grey = [i for i, c in enumerate(columns, 1) if c in libris]
         link_col = columns.index("libris_id") + 1
-        rows = sorted(tiers[tier], key=lambda r: (-r["check_score"], int(r["id"]) if r["id"].isdigit() else 0))
+        rows = sorted(tiers[tier], key=lambda r: (-(r.get("check_score") or 0), int(r["id"]) if r["id"].isdigit() else 0))
         for n, row in enumerate(rows, 2):
             ws.append([number(row.get(c, "")) for c in columns])
             for i in grey:
@@ -274,6 +285,8 @@ def main():
                                   f"{date.today():%y%m%d}.xlsx")
 
     paths = sorted(glob.glob(os.path.join(args.input_dir, "*_enhanced.csv")))
+    if not paths:
+        parser.error(f"no *_enhanced.csv files in {args.input_dir}")
     original, tiers = None, {tier: [] for tier in TIERS}
     rows_read, cards, left_out = 0, 0, Counter()
     for path in paths:
@@ -284,21 +297,23 @@ def main():
                 group = list(group)
                 rows_read += len(group)
                 cards += 1
+                if group[0]["match_stat"] == "No match":
+                    reason = "No match, reference card" if group[0]["reference_card"] == "1" else "No match"
+                    tiers["no"].extend({**row, "title": full_title(row), "reason": reason} for row in group)
+                    continue
                 if group[0]["reference_card"] == "1":
                     left_out["reference_card=1"] += len(group)
                     continue
-                if group[0]["match_stat"] == "No match":
-                    left_out["No match"] += len(group)
-                    continue
                 for tier, row, reason in select(group):
-                    tiers[tier].append({**row, "reason": reason})
+                    tiers[tier].append({**row, "title": full_title(row), "reason": reason})
 
     lead = [c for c, _ in LEADING]
-    columns = lead + [c for c in original if c not in lead]
-    written = [row for rows in tiers.values() for row in rows]
+    # remainder_of_title is part of title; card and edition_idx are not needed in the output
+    columns = lead + [c for c in original if c not in lead and c not in ("remainder_of_title", "card", "edition_idx")]
+    written = [row for tier, rows in tiers.items() if tier != "no" for row in rows]
     summary = [("Source", os.path.abspath(args.input_dir)), ("Files read", len(paths)), ("Rows read", rows_read),
-               ("Cards read", cards), ("Rows left out, reference_card=1", left_out["reference_card=1"]),
-               ("Rows left out, No match", left_out["No match"]), ("Matches (rows written)", len(written)),
+               ("Cards read", cards), ("Rows left out, matched reference_card=1", left_out["reference_card=1"]),
+               ("No match (own sheet)", len(tiers["no"])), ("Matches (rows written)", len(written)),
                ("Cards covered", len({r["id"] for r in written})), ("Created", date.today().isoformat())]
     write_xlsx(output, tiers, columns, summary)
 
