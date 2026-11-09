@@ -94,7 +94,7 @@ class IpacCatalogCard(BaseModel):
         'If shelf is empty or not found, return classification_code as shelf if present, when there is also a format string, eg. "Fol." or "Br" or "Fol. Br." or "Ligg. fol.", return this as well. '
         'If the data is ambiguous (eg. multiple shelf references) and/or it is impossible to determine or if there is a shelf reference AND multiple classification_code (sometimes in brackets) or if parts of the shelf is hard to read, please add "shelf" to uncertain_fields, set needs_review to TRUE, and return null. ' 
         'Please note and be extra careful that handwritten "V" (or square root) can commonly look like "K" and "T" can look like or "I" with an artefact abov and "1" can look like "/"! '
-        'The handwritten preceeding notes are usually one of "√" or "V" or "Br." or (Br.)" or "Fol." or "Fol. Br." OR "Ligg. Fol.", please be extra careful as they can be interpreted as something else! '
+        'The handwritten preceeding notes are usually one of "√" or "V" or "Br." or (Br.)" or "Fol." or "(Fol)" or "Fol. Br." OR "Ligg. Fol." and should always be included in response, please be extra careful as they can be interpreted as something else! '
         'If shelf or classification_code are not found on the card, return null. '
         'Place names or acronyms in brackets (e.g. "[Stockholm]") should NOT be included in response. '
     ))
@@ -104,17 +104,23 @@ class IpacCatalogCard(BaseModel):
         'that should be included in response, usually typed, remove any trailing dots "." from items in response, '
         'only accession numbers containing digits, never the bottom_note acronym [e.g. "IJ" or "kh"])'
     ))
-    source_publication: Optional[str] = Field(None, description=' (usually preceded by "in:" or "i:" or "ur:")')
-    shelf_heading: Optional[str] = Field(None, description=(
-            ' - only if shelf is not null. If there is a source_publication (preceded by "i:" or "in:" or "ur:"), the shelf belongs to that publication: '
-            'return the (dotted) underlined first word of the source_publication, e.g. "Meddelelser" for "i:Meddelelser, Bygningsstatiske...", NOT the heading. '
-            'Otherwise, if heading does not start with "+", return the first word of the heading, e.g. "Andersson" for "Andersson, Fredrik". '
-            'Return null if not found or if shelf is null. '
+    source_publication: Optional[str] = Field(None, description=(
+        ' (usually preceded by "in:" or "i:" or "ur:", which should not be included in response, '
+        'e.g. "Klassiker, Ostwald\'s...Nr.159." for "i:Klassiker, Ostwald\'s...Nr.159."). '
+        'Text after "Se:" or "se " (a cross-reference) is NEVER source_publication, it is reference.'
     ))
     series: Optional[str] = Field(None, description=(
-        ' - often preceded by "=" or "serie" (should not be included in response), can be enclosed in '
-        'slashes ("/") or parentheses, eg. "=Paper. ...." or "serie: Papers - ....", please include the '
-        'full string after "=" or "serie" in response (can include multiple "." and also information such as "Bd" or "Bd" or "Vol" or "Vol." followed by numbers, e.g. "Bd 1-2" when adjacent to the series title, even on a new line), '
+            ' - often preceded by "=" or "serie" (should not be included in response), can be enclosed in '
+            'slashes ("/") or parentheses, eg. "=Paper. ...." or "serie: Papers - ....", please include the '
+            'full string after "=" or "serie" in response (can include multiple "." and also information such as "Bd" or "Bd" or "Vol" or "Vol." followed by numbers, e.g. "Bd 1-2" when adjacent to the series title, even on a new line), '
+    ))
+    shelf_heading: Optional[str] = Field(None, description=(
+            ' - only if shelf is not null. If there is a series or source_publication with the first word underlined in any way '
+            '(dotted, dashed, or only some of its letters underlined, e.g. "=B̲ul̲l̲e̲ti̲n") (and preceded by "=" or "i:" or "in:" or "ur:"), the shelf belongs to that publication: '
+            'return the COMPLETE series or source_publication string as shelf_heading, exactly as in series or source_publication (never only its first word), '
+            'e.g. "Publications. University of London. 32" for "=Publications. University of London. 32" or "Meddelelser, Bygningsstatiske meddelelser. Bd 12" for "i:Meddelelser, Bygningsstatiske meddelelser. Bd 12", NOT the heading. '
+            'Otherwise, if heading does not start with "+", return the first word of the heading, e.g. "Andersson" for "Andersson, Fredrik". '
+            'Return null if not found or if shelf is null. '
     ))
     reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:" or "Suppl." or "Suppl. t" or "Supplement". Author name(s) or subject on top left is usually preceeded by "+") ')
     bottom_note: Optional[str] = Field(None, description=' (bottom center, usually an acronym, e.g. ["vb" or "kh"])')
