@@ -21,7 +21,7 @@ load_dotenv()
 holding_lookup = os.environ.get("LIBRIS_ENH_HOLDING_LOOKUP", "false").lower() == "true"
 
 # output column -> CSV column
-AFTER_YEAR = {"shelf": "shelf", "shelf_heading": "shelf_heading", "classification": "classification_code",
+AFTER_YEAR = {"shelf": "shelf", "shelf_heading": "shelf_heading", "serial_holdings": "serial_holdings", "classification": "classification_code",
               "source_publication": "source_publication"}
 LAST = ["multiple_editions", "monograph_card", "systematic_card", "reference_card", "offprint_card", "article_reference_card",
         "serial_publication_card", "multipart_work_card", "tokens_sent", "tokens_received"]
@@ -45,12 +45,12 @@ def format_note(text):
 
 
 def shelf_label(shelf, classification, heading):
-    """The shelf arrangement used in the library, e.g. "QA 431" + "Achisier" -> "QAp Achisier":
+    """The shelf arrangement used in the library, e.g. "QA 2" + "Achisier" -> "QAp Achisier":
     - the shelf, or the classification when the card has no shelf
     - (Br.), (Fol.), (Fol. Br.) are kept in front of the code
     - √ or V + running number -> V + number (no heading)
-    - AS -> Ap, QD -> QDb, VK/VM + number ending in 1 or 2 -> Vp
-    - letters + 1-4 digits ending in 1 or 2 -> letters + p, otherwise only the letters
+    - AS -> Ap, QD -> QDb, VK/VM + 1 digit, 1 or 2 -> Vp
+    - letters + 1 digit, 1 or 2 -> letters + p, otherwise only the letters
     - the shelf heading is added after the code"""
     text = (shelf or classification or "").strip()
     if not text:
@@ -71,7 +71,7 @@ def shelf_label(shelf, classification, heading):
         # e.g. "Ligg. fol. 409": no shelf code to arrange by
         return (prefix + text).strip()
     letters, digits = code.group(1).upper(), code.group(2) or ""
-    periodical = 1 <= len(digits) <= 4 and digits[-1] in "12"
+    periodical = digits in ("1", "2")
     if letters == "AS":
         label = "Ap"
     elif letters in ("QD", "QDB"):

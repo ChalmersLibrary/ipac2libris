@@ -127,7 +127,7 @@ class IpacCatalogCard(BaseModel):
             'Otherwise, if heading does not start with "+", return the first word of the heading, e.g. "Andersson" for "Andersson, Fredrik". '
             'Return null if not found or if shelf is null. '
     ))
-    reference: Optional[str] = Field(None, description=' (usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:" or "Suppl." or "Suppl. t" or "Supplement". Author name(s) or subject on top left is usually preceeded by "+") ')
+    reference: Optional[str] = Field(None, description=('usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:" or "Suppl." or "Suppl. t" or "Supplement". Author name(s) or subject on top left is usually preceeded by "+") '))
     bottom_note: Optional[str] = Field(None, description=' (bottom center, usually an acronym, e.g. ["vb" or "kh"])')
     notes: Optional[str] = Field(None, description=' Use this for all kinds of notes, handwritten or typed, that are not included in the other fields, e.g. notes about the series, notes about the card itself, etc. ')
     is_dissertation: bool = Field(False, description=(
@@ -155,7 +155,12 @@ class IpacCatalogCard(BaseModel):
     ))
     serial_publication_card: bool = Field(False, description=(
         ', true or false, usually indicated by year_of_publication being a range (e.g. "1950-") or multiple '
-        'years (e.g. "1990, 1992, 1995"), often has information about volume ("vol." or "Vol.")'
+        'years (e.g. "1990, 1992, 1995"), often has information about volume ("vol." or "Vol." or "Årg." or "Jahrg." or "Jahrgang" or "Årgång" or "År"). '
+    ))
+    serial_holdings: Optional[str] = Field(None, description=(' - if the card is a serial_publication_card (only), return the holdings information, usually handwritten notes on one or more lines, '
+            'preceeded by "Årg." or "Jahrg." or "Jahrgang" or "Årgång" or "År" or "Vol." or "vol" or "Volume" or "Year". '
+            'Include the whole string as is, including any punctuation and spaces, but not the prefix. If there are multiple holdings lines, return them all as a single string with line breaks. '
+            'If the card is not a serial_publication_card, return null'
     ))
     multipart_work_card: bool = Field(False, description=(
         ', true or false, return true if the card is describing a multipart work, usually identified with "Bd" or '
