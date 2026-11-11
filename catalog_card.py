@@ -116,7 +116,9 @@ class IpacCatalogCard(BaseModel):
     ))
     shelf_heading: Optional[str] = Field(None, description=(
             ' - only if shelf is not null. If there is a series or source_publication with the first word underlined in any way '
-            '(dotted, dashed, or only some of its letters underlined, e.g. "=B̲ul̲l̲e̲ti̲n") (and preceded by "=" or "i:" or "in:" or "ur:"), the shelf belongs to that publication: '
+            '(dotted, dashed, or only some of its letters underlined, e.g. "=B̲ul̲l̲e̲ti̲n" or "=G̲ru̲n̲d̲le̲h̲r̲e̲n̲") (and preceded by "=" or "i:" or "in:" or "ur:"), the shelf belongs to that publication: '
+            'such underlines are often faint, short or broken: look closely under each letter of the first word, and if there are marks under some of its letters, treat it as underlined. '
+            'If there are no marks at all under the first word (plain typed text, e.g. "ur:Berichte der Deutschen..." or "=Veröffentlichungen der Bayerischen..."), it is NOT underlined: use the heading rule below. '
             'return the COMPLETE series or source_publication string as shelf_heading, exactly as in series or source_publication (never only its first word), '
             'e.g. "Publications. University of London. 32" for "=Publications. University of London. 32" or "Meddelelser, Bygningsstatiske meddelelser. Bd 12" for "i:Meddelelser, Bygningsstatiske meddelelser. Bd 12", NOT the heading. '
             'Otherwise, if heading does not start with "+", return the first word of the heading, e.g. "Andersson" for "Andersson, Fredrik". '
