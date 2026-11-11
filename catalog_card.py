@@ -86,7 +86,7 @@ class IpacCatalogCard(BaseModel):
     shelf: Optional[str] = Field(None, description=(
         ' (often in the form of 1-2 handwritten letters or a square root symbol followed by digits, e.g. '
         '"√" + "2023" or "Br." + "2023" or "TA 208", sometimes preceded by a handwritten abbreviation, e.g. "Br." or "hylla" or "Fol.") that should be included in response '
-        'or a square root symbol that should be replaced with "V " in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
+        'or a square root symbol that should be replaced with "V" in response. Can also be a handwritten note in the lower right part of the card, consisting of an acronym followed by digits i.e. "TA 123". ' \
         'This can be preceeded or followed by one or more handwritten brackets or square brackets, sometimes on the lines directly above or below, i.e. "(Fol)" or [Stockholm]" or "(Fol.)" or ("Br.") or ("Fol. Br.") or ("Ligg. fol."), that should always be included in response. '
         'Shelf should never start with or be preceeded by "Ex." or "ex." or "Ex" or "Ex." , if it is, it is NOT a shelf but an item note and should not be included in response. Shelf is located elsewhere on the card. '
         'Can also be a similair code in the top right corner that does NOT start with "+", e.g. "VM 745". A top right code starting with "+" is classification_code, not shelf. '
@@ -95,6 +95,8 @@ class IpacCatalogCard(BaseModel):
         'If shelf is empty or not found, return classification_code as shelf if present, when there is also a format string, eg. "Fol." or "Br" or "Fol. Br." or "Ligg. fol.", return this as well. '
         'If the data is ambiguous (eg. multiple shelf references) and/or it is impossible to determine or if there is a shelf reference AND multiple classification_code (sometimes in brackets) or if parts of the shelf is hard to read, please add "shelf" to uncertain_fields, set needs_review to TRUE, and return null. ' 
         'Please note and be extra careful that handwritten "V" (or square root) can commonly look like "K" and "T" can look like or "I" with an artefact abov and "1" can look like "/"! '
+        'A shelf code in the top right corner always starts with letters, never only digits: if you only see digits (e.g. "1225"), the strokes to the left of them are letters, '
+        'often a large "TJ" where the bar of the T touches the vertical line of the card and the hook of the J hangs below the horizontal line, e.g. "TJ 1225". '
         'The handwritten preceeding notes are usually one of "√" or "V" or "Br." or (Br.)" or "Fol." or "(Fol)" or "Fol. Br." OR "Ligg. Fol." and should always be included in response, please be extra careful as they can be interpreted as something else! '
         'If shelf or classification_code are not found on the card, return null. '
         'Place names or acronyms in brackets (e.g. "[Stockholm]") should NOT be included in response. '
@@ -157,7 +159,7 @@ class IpacCatalogCard(BaseModel):
     ))
     multipart_work_card: bool = Field(False, description=(
         ', true or false, return true if the card is describing a multipart work, usually identified with "Bd" or '
-        'Band" or "bd." or "Bd" or "Vol:" or "vol" or "T." or "Teil"followed by numbers, eg "Bd 1-2" when adjacent to the title or as notes. '
+        'Band" or "bd." or "Bd" or "Vol:" or "vol" or "T." or "Teil" followed by numbers, eg "Bd 1-2" when adjacent to the title or as notes. '
         'Return false if this information is part of the series title only! Then it is likely a monograph_card. '
         'Often the card will have multiple parts listed on separate lines, i.e. "Vol. 1 (1926)", "Vol. 2 (1930)", "Vol. 3 (abcd)" etc. and also multiple items, ' \
         'or short info in titel and the parts listed with full title, eg. "Bd. 1-2" and "Bd. 1: Title of part 1", "Bd. 2: Title of part 2" etc., if so return these titles as parts. '
