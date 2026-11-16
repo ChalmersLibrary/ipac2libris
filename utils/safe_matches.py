@@ -205,8 +205,8 @@ def select(group):
         if best["check_good"] and best["safe_match"] != "1":
             picked.append(("3", best, f"best of {len(group)} Multiple candidates"))
         for row in group:
-            if row is not best and row["safe_match"] != "1" and row["check_good"] and any(row[h] for h in HOLDINGS):
-                held = ", ".join(h.split("_")[0].capitalize() for h in HOLDINGS if row[h])
+            if row is not best and row["safe_match"] != "1" and row["check_good"] and any(row.get(h) for h in HOLDINGS):
+                held = ", ".join(h.split("_")[0].capitalize() for h in HOLDINGS if row.get(h))
                 picked.append(("4", row, f"other Multiple candidate, holding {held}"))
     return picked
 
@@ -249,7 +249,8 @@ def write_xlsx(path, tiers, columns, summary):
         ws.column_dimensions[letter].width = width
 
     headings = dict(LEADING)
-    heading = lambda c: headings.get(c, c.replace("_", " ").capitalize())
+    # snake_case -> "Shelf heading"; camelCase names (shelfMark, shelfLabel) are kept as they are
+    heading = lambda c: headings.get(c, c if c != c.lower() else c.replace("_", " ").capitalize())
     libris = {c for c in columns if c.startswith("source_") or c in ("libris_id", "similarity", *HOLDINGS)}
     for tier, (sheet, colour, _, _) in TIERS.items():
         ws = wb.create_sheet(sheet)
@@ -307,7 +308,8 @@ def main():
                 for tier, row, reason in select(group):
                     tiers[tier].append({**row, "title": full_title(row), "reason": reason})
 
-    lead = [c for c, _ in LEADING]
+    # the holding columns are only there when enhance_outfile.py ran with the Libris holding lookup
+    lead = [c for c, _ in LEADING if c not in HOLDINGS or c in original]
     # remainder_of_title is part of title; card and edition_idx are not needed in the output
     columns = lead + [c for c in original if c not in lead and c not in ("remainder_of_title", "card", "edition_idx")]
     written = [row for tier, rows in tiers.items() if tier != "no" for row in rows]
