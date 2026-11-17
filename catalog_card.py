@@ -124,7 +124,7 @@ class IpacCatalogCard(BaseModel):
             'e.g. "Arkiv för fysik. Bd 2:15" for "Diss.Uppsala." followed by "=Arkiv för fysik.Bd 2:15." - never put it in notes. '
     ))
     shelf_heading: Optional[str] = Field(None, description=(
-            ' - only if shelf is not null. If there is a series, source_publication or supplement with the first word or words underlined in any way '
+            ' - only if shelf is not null. If there is a series, source_publication or supplement with the first word, words or letters underlined in any way '
             '(dotted, dashed, or only some of its letters underlined, e.g. "=B̲ul̲l̲e̲ti̲n" or "=G̲ru̲n̲d̲le̲h̲r̲e̲n̲") (and preceded by "=" or "i:" or "in:" or "ur:" or "Suppl." or "Suppl.t."), the shelf belongs to that publication: '
             'such underlines are often faint, short or broken: look closely under each letter of the first word, and if there are marks under some of its letters, treat it as underlined. '
             'If there are no marks at all under the first word (plain typed text, e.g. "ur:Berichte der Deutschen..." or "=Veröffentlichungen der Bayerischen..."), it is NOT underlined: use the heading rule below. '
