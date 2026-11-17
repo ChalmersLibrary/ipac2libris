@@ -81,7 +81,9 @@ class IpacCatalogCard(BaseModel):
     classification_code: Optional[str] = Field(None, description=(
             ' (only in the top right corner, never the heading, normally hand written, in the format letters and '
             'numbers, i.e. "+QC 21", almost always preceded by "+" that should not be included in response, '
-            'a code in the top right corner without a leading "+" is a shelf and not a classification_code)'
+            'a code in the top right corner without a leading "+" is a shelf and not a classification_code, '
+            'UNLESS there is also a handwritten code lower on the card next to the series: then that code is the shelf and the top right code is classification_code, '
+            'e.g. "QC 407" (top right) is classification_code when "QC 1" is written next to "=Arkiv för fysik...")'
     ))
     shelf: Optional[str] = Field(None, description=(
         ' (often in the form of 1-2 handwritten letters or a square root symbol followed by digits, e.g. '
@@ -90,6 +92,8 @@ class IpacCatalogCard(BaseModel):
         'This can be preceeded or followed by one or more handwritten brackets or square brackets, sometimes on the lines directly above or below, i.e. "(Fol)" or [Stockholm]" or "(Fol.)" or ("Br.") or ("Fol. Br.") or ("Ligg. fol."), that should always be included in response. '
         'Shelf should never start with or be preceeded by "Ex." or "ex." or "Ex" or "Ex." , if it is, it is NOT a shelf but an item note and should not be included in response. Shelf is located elsewhere on the card. '
         'Can also be a similair code in the top right corner that does NOT start with "+", e.g. "VM 745". A top right code starting with "+" is classification_code, not shelf. '
+        'A handwritten code written next to or below the series (a line starting with "=") is always the shelf, also when there is a code in the top right corner without "+": '
+        'e.g. "QC 1" next to "=Arkiv för fysik.Bd 2:15." is the shelf, and the top right "QC 407" is then classification_code. This is not an ambiguous case. '
         'It does not always have a leading square root symbol or contain digits, i.e. can be "Q". '
         'The whole string should be returned as is, including any abbreviations - like "Br." - and spaces or square brackets. '
         'If shelf is empty or not found, return classification_code as shelf if present, when there is also a format string, eg. "Fol." or "Br" or "Fol. Br." or "Ligg. fol.", return this as well. '
@@ -116,15 +120,19 @@ class IpacCatalogCard(BaseModel):
             ' - often preceded by "=" or "serie" (should not be included in response), can be enclosed in '
             'slashes ("/") or parentheses, eg. "=Paper. ...." or "serie: Papers - ....", please include the '
             'full string after "=" or "serie" in response (can include multiple "." and also information such as "Bd" or "Bd" or "Vol" or "Vol." followed by numbers, e.g. "Bd 1-2" when adjacent to the series title, even on a new line), '
+            'A line starting with "=" is always the series, also when it comes right after a note line such as "Diss. Uppsala.": '
+            'e.g. "Arkiv för fysik. Bd 2:15" for "Diss.Uppsala." followed by "=Arkiv för fysik.Bd 2:15." - never put it in notes. '
     ))
     shelf_heading: Optional[str] = Field(None, description=(
-            ' - only if shelf is not null. If there is a series or source_publication with the first word underlined in any way '
-            '(dotted, dashed, or only some of its letters underlined, e.g. "=B̲ul̲l̲e̲ti̲n" or "=G̲ru̲n̲d̲le̲h̲r̲e̲n̲") (and preceded by "=" or "i:" or "in:" or "ur:"), the shelf belongs to that publication: '
+            ' - only if shelf is not null. If there is a series, source_publication or supplement with the first word or words underlined in any way '
+            '(dotted, dashed, or only some of its letters underlined, e.g. "=B̲ul̲l̲e̲ti̲n" or "=G̲ru̲n̲d̲le̲h̲r̲e̲n̲") (and preceded by "=" or "i:" or "in:" or "ur:" or "Suppl." or "Suppl.t."), the shelf belongs to that publication: '
             'such underlines are often faint, short or broken: look closely under each letter of the first word, and if there are marks under some of its letters, treat it as underlined. '
             'If there are no marks at all under the first word (plain typed text, e.g. "ur:Berichte der Deutschen..." or "=Veröffentlichungen der Bayerischen..."), it is NOT underlined: use the heading rule below. '
-            'return the COMPLETE series or source_publication string as shelf_heading, exactly as in series or source_publication (never only its first word), '
-            'e.g. "Publications. University of London. 32" for "=Publications. University of London. 32" or "Meddelelser, Bygningsstatiske meddelelser. Bd 12" for "i:Meddelelser, Bygningsstatiske meddelelser. Bd 12", NOT the heading. '
+            'return the COMPLETE series, source_publication or supplement string as shelf_heading, exactly as in that field (never only its first word, and without the prefix "=", "i:", "in:", "ur:", "Suppl." or "Suppl.t."), '
+            'e.g. "Journal of the Australian chemical institute" for "/Suppl.t.J̲o̲u̲r̲n̲a̲l̲ of the Australian chemical institute./", '
+            'e.g. "Bulletin of the University. University of London.32" for "=B̲ul̲l̲e̲ti̲n of the University. University of London.32" or "Meddelelser, Bygningsstatiske meddelelser. Bd 12" for "i:Meddelelser, Bygningsstatiske meddelelser. Bd 12", NOT the heading. '
             'Otherwise, if heading does not start with "+", return the first word of the heading, e.g. "Andersson" for "Andersson, Fredrik". '
+            'If heading starts with "+" (e.g. "+Ahlberg, Carl-Fredrik") and there is no underlined series, source_publication or supplement, return null, never the name. '
             'Return null if not found or if shelf is null. '
     ))
     reference: Optional[str] = Field(None, description=('usually preceded by (case insensitive) "se:" or "se " or "Se;" or "hänvis" or "ref:" or "I:" or "Suppl." or "Suppl. t" or "Supplement". Author name(s) or subject on top left is usually preceeded by "+") '))
@@ -192,6 +200,9 @@ QUALITY_FIELDS = ("uncertain_fields", "handwritten_fields")
 def add_review_flag(card):
     # needs_review is set in code rather than asked for: the models said "high confidence" and "no review" on every card
     card["needs_review"] = bool(card.get("uncertain_fields"))
+    # a heading starting with "+" always means a reference card, also if the model forgot the flag
+    if (card.get("heading") or "").lstrip().startswith("+"):
+        card["reference_card"] = True
     return card
 
 def field_instructions(fields):

@@ -82,9 +82,13 @@ def vlmocr_ocr(image_url):
 
 def card_response_format():
     if vllm_response_format == "json_schema":
+        schema = IpacCatalogCard.model_json_schema()
+        # every key required (null still allowed where the field is Optional): otherwise the model can skip keys,
+        # e.g. items, source_publication and series between shelf and shelf_heading
+        schema["required"] = list(schema["properties"])
         return {
             "type": "json_schema",
-            "json_schema": {"name": "ipac_catalog_card", "schema": IpacCatalogCard.model_json_schema()}
+            "json_schema": {"name": "ipac_catalog_card", "schema": schema}
         }
     if vllm_response_format == "json_object":
         return {"type": "json_object"}
