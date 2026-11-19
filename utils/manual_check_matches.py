@@ -1,4 +1,7 @@
 """Make sure that you use a python interpreter that has tkinter installed with it"""
+# TODO make sure that you can process in several stages
+# TODO give the following classifications "correct match"/"not a match"/"needs modification" and a "skip for now" button
+
 
 import csv
 import zipfile
@@ -140,10 +143,13 @@ class OCRCheckerApp:
         self.btn_confirm = tk.Button(frame_buttons, text="1. CONFIRM MATCH", command=lambda: self.process_match_selection("1"))
         self.btn_confirm.pack(side=tk.LEFT, padx=10)
         
-        self.btn_skip = tk.Button(frame_buttons, text="2. SKIP MATCH", command=lambda: self.process_match_selection("2"))
-        self.btn_skip.pack(side=tk.LEFT, padx=10)
+        self.btn_modify= tk.Button(frame_buttons, text="2. NEEDS MODICATION", command=lambda: self.process_match_selection("2"))
+        self.btn_modify.pack(side=tk.LEFT, padx=10)
         
-        self.btn_next_image = tk.Button(frame_buttons, text="3. NEXT IMAGE/END", command=lambda: self.process_next_image("3"))
+        self.btn_deny= tk.Button(frame_buttons, text="3. NOT A MATCH", command=lambda: self.process_match_selection("3"))
+        self.btn_deny.pack(side=tk.LEFT, padx=10)
+        
+        self.btn_next_image = tk.Button(frame_buttons, text="4. SKIP FOR NOW ", command=lambda: self.process_next_image("3"))
         self.btn_next_image.pack(side=tk.LEFT, padx=10)
         
         # Initial state set
@@ -153,7 +159,8 @@ class OCRCheckerApp:
     def set_buttons_state(self, state):
         """Sets the enabled state for the action buttons."""
         self.btn_confirm.config(state=state)
-        self.btn_skip.config(state=state)
+        self.btn_modify.config(state=state)
+        self.btn_deny.config(state=state)
         self.btn_next_image.config(state=state)
 
 
@@ -208,7 +215,9 @@ class OCRCheckerApp:
         """
         action_map = {
             "1": "CONFIRM",
-            "2": "SKIP"
+            "2": "MODIFY",
+            "3": "DENY",
+            "4": "SKIP",
         }
         action = action_map.get(choice)
         
