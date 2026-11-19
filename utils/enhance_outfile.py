@@ -36,6 +36,17 @@ HOLDINGS = {"zipa_holding": "Zipa", "z_holding": "Z", "za_holding": "Za"}
 FORMAT_NOTE = re.compile(r"\(?\s*(?:ligg\.?\s*)?(?:fol|br)\b\.?(?:\s*,?\s*(?:fol|br)\b\.?)?\s*\)?,?", re.IGNORECASE)
 SHELF_CODE = re.compile(r"([A-Za-z]+)\s*\.?\s*(\d{1,5})?")
 RUNNING_NUMBER = re.compile(r"(?:V|√)\s*(\d+)")
+# shelf codes that are always arranged on another shelf, regardless of the rules in shelf_mark_label
+SHELF_EXCEPTIONS = {
+    "TA 402": "TAp", "TA 502": "TAp",
+    "TD 1002": "TDp", "TD 6002": "TDp", "TD 6202": "TDp", "TD 6502": "TDp",
+    "TH 6012": "THp", "TH 9012": "THp", "TH 9112": "THp",
+    "TK 5102": "TKp",
+    "TL 502": "TLp",
+    "TS 202": "TSp", "TS 782": "TSp", "TS 802": "TSp", "TS 942": "TSp",
+    "TS 1081": "TSp", "TS 1301": "TSp", "TS 1872": "TSp", "TS 1952": "TSp",
+    "SB 2": "(Sp)", "SD 2": "(Sp)", "SH 2": "(Sp)",
+}
 
 
 def format_note(text):
@@ -52,6 +63,7 @@ def shelf_mark_label(shelf, classification, heading):
     - √ or V + running number -> V + number (no heading)
     - AS -> Ap, QD -> QDb, VK/VM + 1 digit, 1 or 2 -> Vp
     - letters + 1 digit, 1 or 2 -> letters + p, otherwise only the letters
+    - exceptions in SHELF_EXCEPTIONS come first, e.g. TA 402 -> TAp, SB 2 -> (Sp)
     - shelfLabel is the shelf heading, only when there is a shelf code to arrange by"""
     text = (shelf or classification or "").strip()
     if not text:
@@ -73,7 +85,9 @@ def shelf_mark_label(shelf, classification, heading):
         return (prefix + text).strip(), ""
     letters, digits = code.group(1).upper(), code.group(2) or ""
     periodical = digits in ("1", "2")
-    if letters == "AS":
+    if f"{letters} {digits}" in SHELF_EXCEPTIONS:
+        label = SHELF_EXCEPTIONS[f"{letters} {digits}"]
+    elif letters == "AS":
         label = "Ap"
     elif letters in ("QD", "QDB"):
         label = "QDb"
