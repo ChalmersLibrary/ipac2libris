@@ -91,6 +91,9 @@ def shelf_mark_label(shelf, classification, heading):
         label = "Ap"
     elif letters in ("QD", "QDB"):
         label = "QDb"
+    elif digits == "5" and ("NA" <= letters <= "VK" if "Fol." in prefix else letters >= "HA"):
+        # congresses and conferences keep their 5: HA5-Z5, Fol. NA5-Fol. VK5
+        label = letters + "5"
     elif letters in ("VK", "VM"):
         label = "Vp" if periodical else letters
     else:
