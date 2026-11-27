@@ -25,3 +25,10 @@ BATCH_PAUSE_EVERY=100
 BATCH_PAUSE_SECONDS=30
 # utils/enhance_outfile.py: look up existing Z* holdings in Libris    
 LIBRIS_ENH_HOLDING_LOOKUP=false
+# utils/update_libris.py settings
+LIBRIS_EP=https://libris-stg.kb.se
+LIBRIS_TOKEN_URL=https://login-stg.libris.kb.se/oauth/token
+LIBRIS_USER_AGENT=
+LIBRIS_SIGEL=Zipa
+LIBRIS_UID=
+LIBRIS_PW=

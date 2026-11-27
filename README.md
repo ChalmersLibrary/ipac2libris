@@ -159,6 +159,12 @@ check_notes and reason. Also produces a much more readable output for the manual
 
 `python utils/safe_matches.py matched_data/10619180 --output-xlsx safe_matches_10619180_261105.xlsx`   
 
+### utils/libris_update.py   
+
+Helper utility for batch creating (new) local holdings records in Libris, using pre-prepared data from the output files (xxxxx_enhanced.csv). Writes output to the specified *log* and *error* log files. Configured in *.env*.      
+
+`python utils/libris_update.py --csv libris_data/holdings-test.csv --outdir libris_data --output-log libris_data/holdings-test-log.csv --error-log libris_data/holdings-test-errors.csv --dry-run`   
+
 ### utils/download_images.py   
 
 Helper utility for batch downloading IPAC images (jpeg) to local storage, using a given range of id:s. See the actual script for more documentation and available parameters.   

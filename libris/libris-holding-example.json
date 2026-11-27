@@ -1,4 +1,5 @@
 {
+  "@context": "/context.jsonld",
   "@graph": [
     {
       "@id": "https://id.kb.se/TEMPID",
@@ -14,8 +15,14 @@
         "@id": "https://libris.kb.se/library/Zipa"
       },
       "itemOf": {
-        "@id": "https://libris-stg.kb.se/cwpvzgrp2ddg0gg#it"
+        "@id": "https://libris-stg.kb.se/j1tj3tzv0bw72c9#it"
       },
+      "marc:hasTextualHoldingsBasicBibliographicUnit": [
+        {
+          "@type": "marc:TextualHoldingsBasicBibliographicUnit",
+          "marc:textualString": "Jahrg. 1(1906): 3,5,7-8; 2(1907): 5,8: 07. 3(1908): 1,3,8,10-11 6(1912): 5; 9(1915): 3,4,6,8"
+			 }
+      ],
       "hasComponent": [
         {
           "@type": "Item",
@@ -24,18 +31,21 @@
           },
           "shelfMark": {
             "@type": "ShelfMark",
-            "label": ["V419 Brenner"]
+            "label": [
+              "VK"
+            ]
           },
-          "cataloguersNote": ["9957"]
-        }
-      ],
-      "isPrimaryTopicOf": [
-        {
-          "uri": [
-            "https://ipac.lib.chalmers.se/chalmers-kat65/ipac/view.jsf?catId=1&pos=9957"
+          "shelfLabel": "Meereskunde",
+					"cataloguersNote": [
+            "51259"
           ],
-          "@type": "Document",
-          "marc:publicNote": ["Katalogkort"]
+          "hasNote": [
+            {
+              "@type": "Note",
+              "label": ["Maskinellt genererat bestånd. Annan upplaga eller del kan finnas.",
+                        "Projekt Chalmers Katalog -65"]
+            }
+          ]
         }
       ]
     }
