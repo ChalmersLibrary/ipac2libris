@@ -2,7 +2,7 @@
 original columns and an extra column "Worksheet" (the sheet the row came from) after "Score".
 
 Rules:
-    - sheets left out: Summary, 1b safe to review, No match, Rejected matches
+    - sheets left out: Summary, 1b safe to review, No match, Rejected matches, Reference cards
     - a row with a Chalmers holding (Zipa holding, Z holding or Za holding is not empty) is always left out
     - a row is included if Similarity >= 0.6 or Score >= 80
     - a row from 3 multiple best is included regardless of Similarity and Score, unless the same Card id is on
@@ -21,7 +21,7 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-SKIPPED_SHEETS = ("Summary", "1b safe to review", "No match", "Rejected matches")
+SKIPPED_SHEETS = ("Summary", "1b safe to review", "No match", "Rejected matches", "Reference cards")
 MULTIPLE_BEST = "3 multiple best"
 MULTIPLE_HOLDING = "4 multiple holding"
 HOLDINGS = ("Zipa holding", "Z holding", "Za holding")
