@@ -161,7 +161,7 @@ check_notes and reason. Also produces a much more readable output for the manual
 
 ### utils/libris_update.py   
 
-Helper utility for batch creating (new) local holdings records in Libris, using pre-prepared data from the output files (xxxxx_enhanced.csv). Writes output to the specified *log* and *error* log files. Configured in *.env*.      
+Helper utility for batch creating (new) local holdings records in Libris, using pre-prepared data from and in the same format as the output files (xxxxx_enhanced.csv). Writes output to the specified *log* and *error* log files. Configured in *.env*. Format of holding JSON-LD in *libris/libris-holding-example.json*.         
 
 `python utils/libris_update.py --csv libris_data/holdings-test.csv --outdir libris_data --output-log libris_data/holdings-test-log.csv --error-log libris_data/holdings-test-errors.csv --dry-run`   
 

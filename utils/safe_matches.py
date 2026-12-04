@@ -2,8 +2,10 @@
 directory into an Excel file: a Summary sheet and one sheet per tier, with all original columns plus check_score,
 check_notes and reason.
 
-Left out: matched cards with reference_card=1. Cards with match_stat "No match" (reference cards too) get a sheet of
-their own (no check, Libris fields empty), not counted as matches. The card fields (title, author, location, year) are compared
+Cards with match_stat "No match" (reference cards too) get a sheet of their own (no check, Libris fields empty), not
+counted as matches. Matched cards that are in no tier (the check fails) are on the Rejected matches sheet, and all
+reference cards (reference_card=1, matched or not) on the Reference cards sheet; matched reference cards are in no tier.
+These two sheets have one row per card: the best candidate, with its check. The card fields (title, author, location, year) are compared
 with source_*; a good match is title >= 0.85, year within one year and an author that is not different, or
 title >= 0.75, year within one year and a matching author. A one-word title (on either side) also needs a matching
 author. Location is only supporting evidence (it is part of check_score but not of the decision).
@@ -55,7 +57,13 @@ TIERS = {
     "5": ("5 unqualified ok", "F2F2F2", "Unqualified match (low similarity), but a good match on the fields",
           "Spot-check before accepting"),
     "no": ("No match", "F4CCCC", "No Libris match (reference cards included, see Reason)", "Catalogue manually"),
+    "rejected": ("Rejected matches", "E7E6E6", "Matched, but in no tier: the field check fails (best candidate per card)",
+                 "Review manually: check_notes says which field disagrees"),
+    "ref": ("Reference cards", "D0CECE", "All reference cards (reference_card=1), matched or not (best candidate per card)",
+            "Follow the reference to the main card"),
 }
+# sheets that are not matches: not counted in "Matches (rows written)"
+NOT_MATCHES = ("no", "rejected", "ref")
 GREY = PatternFill("solid", fgColor="D9D9D9")
 LINK = Font(color="0563C1", underline="single")
 
@@ -182,10 +190,25 @@ def check(row):
     return good, round(score), "; ".join(notes)
 
 
-def select(group):
-    """The rows of one card to include, as (tier, row, reason); row has check_good, check_score, check_notes."""
+def checked(group):
+    """group with check_good, check_score and check_notes set on each row."""
     for row in group:
         row["check_good"], row["check_score"], row["check_notes"] = check(row)
+    return group
+
+
+def best(group):
+    """The best candidate of a card: a good match first, then the highest check_score and similarity."""
+    return max(group, key=lambda r: (r["check_good"], r["check_score"], float(r["similarity"] or 0)))
+
+
+def candidates(group):
+    return f"{group[0]['match_stat']}" + (f", best of {len(group)} candidates" if len(group) > 1 else "")
+
+
+def select(group):
+    """The rows of one card to include, as (tier, row, reason); row has check_good, check_score, check_notes."""
+    checked(group)
     stat = group[0]["match_stat"]
     picked = []
     for row in group:
@@ -201,11 +224,11 @@ def select(group):
         if row["safe_match"] != "1" and row["check_good"]:
             picked.append(("5", row, "Unqualified, good match on the fields"))
     elif stat == "Multiple":
-        best = max(group, key=lambda r: (r["check_good"], r["check_score"], float(r["similarity"] or 0)))
-        if best["check_good"] and best["safe_match"] != "1":
-            picked.append(("3", best, f"best of {len(group)} Multiple candidates"))
+        top = best(group)
+        if top["check_good"] and top["safe_match"] != "1":
+            picked.append(("3", top, f"best of {len(group)} Multiple candidates"))
         for row in group:
-            if row is not best and row["safe_match"] != "1" and row["check_good"] and any(row.get(h) for h in HOLDINGS):
+            if row is not top and row["safe_match"] != "1" and row["check_good"] and any(row.get(h) for h in HOLDINGS):
                 held = ", ".join(h.split("_")[0].capitalize() for h in HOLDINGS if row.get(h))
                 picked.append(("4", row, f"other Multiple candidate, holding {held}"))
     return picked
@@ -298,24 +321,38 @@ def main():
                 group = list(group)
                 rows_read += len(group)
                 cards += 1
-                if group[0]["match_stat"] == "No match":
+                no_match = group[0]["match_stat"] == "No match"
+                if group[0]["reference_card"] == "1":
+                    if no_match:
+                        row, reason = group[0], "Reference card, no match"
+                    else:
+                        row, reason = best(checked(group)), f"Reference card, {candidates(group)}"
+                        left_out["reference_card=1"] += len(group)
+                    tiers["ref"].append({**row, "title": full_title(row), "reason": reason})
+                if no_match:
                     reason = "No match, reference card" if group[0]["reference_card"] == "1" else "No match"
                     tiers["no"].extend({**row, "title": full_title(row), "reason": reason} for row in group)
                     continue
                 if group[0]["reference_card"] == "1":
-                    left_out["reference_card=1"] += len(group)
                     continue
-                for tier, row, reason in select(group):
+                picked = select(group)
+                for tier, row, reason in picked:
                     tiers[tier].append({**row, "title": full_title(row), "reason": reason})
+                if not picked:
+                    row = best(group)
+                    tiers["rejected"].append({**row, "title": full_title(row),
+                                              "reason": f"{candidates(group)}, check fails"})
 
     # the holding columns are only there when enhance_outfile.py ran with the Libris holding lookup
     lead = [c for c, _ in LEADING if c not in HOLDINGS or c in original]
     # remainder_of_title is part of title; card and edition_idx are not needed in the output
     columns = lead + [c for c in original if c not in lead and c not in ("remainder_of_title", "card", "edition_idx")]
-    written = [row for tier, rows in tiers.items() if tier != "no" for row in rows]
+    written = [row for tier, rows in tiers.items() if tier not in NOT_MATCHES for row in rows]
     summary = [("Source", os.path.abspath(args.input_dir)), ("Files read", len(paths)), ("Rows read", rows_read),
-               ("Cards read", cards), ("Rows left out, matched reference_card=1", left_out["reference_card=1"]),
-               ("No match (own sheet)", len(tiers["no"])), ("Matches (rows written)", len(written)),
+               ("Cards read", cards), ("Rows in no tier, matched reference_card=1", left_out["reference_card=1"]),
+               ("No match (own sheet)", len(tiers["no"])),
+               ("Rejected matches, cards (own sheet)", len(tiers["rejected"])),
+               ("Reference cards (own sheet)", len(tiers["ref"])), ("Matches (rows written)", len(written)),
                ("Cards covered", len({r["id"] for r in written})), ("Created", date.today().isoformat())]
     write_xlsx(output, tiers, columns, summary)
 

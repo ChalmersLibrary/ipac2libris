@@ -1,18 +1,10 @@
 """Reads an enhanced CSV (enhance_outfile.py --output-csv) line by line and writes a Libris holding (JSON-LD) per
 matched record to --outdir, as <card id>.json.
 
-The libris_id (e.g. https://libris.kb.se/bib/742515) is looked up to get the record URL it redirects to
-(https://libris.kb.se/5ng220hh1z5g9x3), which the holding's itemOf points at. The lookup is made on the LIBRIS_EP
-server (.env), e.g. https://libris-stg.kb.se/bib/742515 when testing against staging.
-
-Only safe matches (safe_match = 1) are used, unless --all is given (then every row with a libris_id).
-
-    python utils/libris_update.py --csv outfiles/10745672/00001_10000_enhanced.csv --outdir holdings/00001_10000
-
 Each holding is also POSTed to LIBRIS_EP/data (as LIBRIS_SIGEL). A 201 (the new holding's URL in the
 Location header) is logged to --output-log, anything else to --error-log, as are libris_ids that could not be looked
 up. Cards already in --output-log (same id and libris_id) are skipped, so a rerun does not create duplicate holdings.
-With --dry-run nothing is sent to Libris (and nothing is logged), the holdings are only written to --outdir.
+With --dry-run nothing is sent to Libris (and nothing is logged).
 """
 
 import argparse
@@ -31,8 +23,8 @@ load_dotenv()
 
 # Libris API client (Basic auth) for the bearer token; staging unless LIBRIS_TOKEN_URL says otherwise
 TOKEN_URL = os.environ.get("LIBRIS_TOKEN_URL", "https://login-stg.libris.kb.se/oauth/token")
-LIBRIS_UID = os.environ.get("libris_uid") or os.environ.get("LIBRIS_UID", "")
-LIBRIS_PW = os.environ.get("libris_pw") or os.environ.get("LIBRIS_PW", "")
+LIBRIS_UID = os.environ.get("LIBRIS_UID", "")
+LIBRIS_PW = os.environ.get("LIBRIS_PW", "")
 # Libris API (e.g. https://libris-stg.kb.se) and the sigel the holdings are created for
 LIBRIS_EP = os.environ.get("LIBRIS_EP", "").rstrip("/")
 LIBRIS_SIGEL = os.environ.get("LIBRIS_SIGEL", "Zipa")
