@@ -1,10 +1,14 @@
-"""Reads an enhanced CSV (enhance_outfile.py --output-csv) line by line and writes a Libris holding (JSON-LD) per
-matched record to --outdir, as <card id>.json.
+"""Reads the first sheet of an xlsx with the rows to update (the sheet "Selected for update" of safe_matches.py, saved
+as a workbook of its own, with rows removed by hand) and writes a Libris holding (JSON-LD) per row to --outdir, as
+<card id>.json. Every row of the sheet is sent; the columns are found by their headings ("Card id", "Libris id", ...).
 
 Each holding is also POSTed to LIBRIS_EP/data (as LIBRIS_SIGEL). A 201 (the new holding's URL in the
 Location header) is logged to --output-log, anything else to --error-log, as are libris_ids that could not be looked
 up. Cards already in --output-log (same id and libris_id) are skipped, so a rerun does not create duplicate holdings.
-With --dry-run nothing is sent to Libris (and nothing is logged).
+Cards in --skip (a text file with one card id per line) are left out. With --pause the script waits that many seconds
+after every --pause-every (default 100) processed rows, i.e. rows looked up in Libris (and sent).
+With --no-json-files no .json files are written, only the logs (in --outdir unless --output-log and --error-log
+say otherwise). With --dry-run nothing is sent to Libris (and nothing is logged).
 """
 
 import argparse
@@ -13,9 +17,11 @@ import functools
 import json
 import os
 import sys
+import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
+import openpyxl
 import requests
 from dotenv import load_dotenv
 
@@ -34,6 +40,10 @@ USER_AGENT = os.environ.get("LIBRIS_USER_AGENT", "ipac2libris/1.0")
 LIBRARY_URL = "https://libris.kb.se/library/{}"
 OUTPUT_COLUMNS = ["id", "title", "libris_id", "libris_redir", "new_holding", "timestamp", "http_status_code"]
 ERROR_COLUMNS = ["id", "title", "libris_id", "timestamp", "http_status_code", "http_error_message"]
+# the headings of the sheet "Selected for update" (safe_matches.py) -> the fields used here
+FIELDS = {"Card id": "id", "Title (card)": "title", "Libris id": "libris_id", "shelfMark": "shelfMark",
+          "shelfLabel": "shelfLabel", "Serial holdings": "serial_holdings"}
+REQUIRED = ("Card id", "Libris id")
 NOTES = ["Maskinellt genererat bestånd. Annan upplaga eller del kan finnas.", "Projekt Chalmers Katalog -65"]
 
 session = requests.Session()
@@ -127,6 +137,37 @@ def timestamp():
     return datetime.now().isoformat(timespec="seconds")
 
 
+def text(value):
+    """A cell value as text: the xlsx stores numeric strings as numbers (card id 35, shelfMark 761)."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value).strip()
+
+
+def read_rows(path):
+    """(sheet name, the rows of the first sheet as dicts with the keys of FIELDS, all values text); exits if a
+    required column is missing."""
+    wb = openpyxl.load_workbook(path, read_only=True)
+    sheet = wb.worksheets[0].title
+    values = wb.worksheets[0].iter_rows(values_only=True)
+    headings = [text(h) for h in next(values, [])]
+    for column in REQUIRED:
+        if column not in headings:
+            sys.exit(f"{path}, sheet '{sheet}' has no column '{column}'")
+    index = {field: headings.index(heading) for heading, field in FIELDS.items() if heading in headings}
+    rows = [{field: text(row[i]) for field, i in index.items()} for row in values if any(v is not None for v in row)]
+    wb.close()
+    return sheet, rows
+
+
+def read_skiplist(path):
+    """The card ids in a text file, one per line; blank lines and # comments are ignored."""
+    with open(path, encoding="utf-8-sig") as f:
+        return {line.split("#")[0].strip() for line in f} - {""}
+
+
 def holding(row, record_url, library):
     """The holding JSON-LD for one CSV row; empty fields are left out."""
     library_ref = {"@id": LIBRARY_URL.format(library)}
@@ -154,14 +195,21 @@ def holding(row, record_url, library):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Write a Libris holding (JSON-LD) per matched card in a CSV.")
-    parser.add_argument("--csv", required=True, help="enhanced CSV with the columns id and libris_id")
-    parser.add_argument("--outdir", required=True, help="directory to write the <card id>.json files to")
+    parser = argparse.ArgumentParser(description="Write a Libris holding (JSON-LD) per row of a safe_matches xlsx.")
+    parser.add_argument("--xlsx", required=True,
+                        help="xlsx with the rows to update on its first sheet, in the columns of safe_matches.py")
+    parser.add_argument("--outdir", required=True,
+                        help="directory to write the <card id>.json files to, and the logs (unless given)")
+    parser.add_argument("--no-json-files", dest="json_files", action="store_false",
+                        help="do not write the <card id>.json files, only the logs")
     parser.add_argument("--library", default=LIBRIS_SIGEL,
                         help=f"sigel of the holding library (default: LIBRIS_SIGEL in .env, now {LIBRIS_SIGEL})")
-    parser.add_argument("--all", action="store_true", help="every row with a libris_id, not only safe matches")
     parser.add_argument("--dry-run", action="store_true",
                         help="only write the holdings to --outdir, nothing is POSTed to LIBRIS_EP/data")
+    parser.add_argument("--pause", type=float, default=0,
+                        help="seconds to wait after every --pause-every processed rows (default 0: no pause)")
+    parser.add_argument("--pause-every", type=int, default=100, help="rows between the pauses (default 100)")
+    parser.add_argument("--skip", help="text file with card ids to leave out, one per line (e.g. utils/skiplist.txt)")
     parser.add_argument("--output-log", help="CSV log of the holdings created (201) "
                                              "(default: <outdir>/output.csv); appended to")
     parser.add_argument("--error-log", help="CSV log of the failed POSTs and lookups "
@@ -170,10 +218,20 @@ def main():
     args.send = not args.dry_run
     if args.send and not LIBRIS_EP:
         parser.error("LIBRIS_EP must be set in .env (or use --dry-run)")
+    if args.dry_run and not args.json_files:
+        parser.error("--dry-run with --no-json-files would do nothing")
+    if args.pause < 0 or args.pause_every < 1:
+        parser.error("--pause must be >= 0 and --pause-every >= 1")
+    sheet, rows = read_rows(args.xlsx)
+    skip = read_skiplist(args.skip) if args.skip else set()
+    if skip:
+        print(f"{len(skip)} card ids to skip in {args.skip}; "
+              f"{sum(r['id'] in skip for r in rows)} rows of them in the sheet", file=sys.stderr)
+    print(f"Read {len(rows)} rows from {args.xlsx}, sheet '{sheet}'", file=sys.stderr)
     os.makedirs(args.outdir, exist_ok=True)
     token = bearer_token()  # before the file is processed: no point in building holdings that cannot be sent
 
-    written = skipped = failed = sent = done = 0
+    written = skipped = failed = sent = done = skip_listed = processed = 0
     created = set()
     if args.send:
         output_log = args.output_log or os.path.join(args.outdir, "output.csv")
@@ -182,55 +240,59 @@ def main():
         output_file, output_writer = log_writer(output_log, OUTPUT_COLUMNS)
         error_file, error_writer = log_writer(error_log, ERROR_COLUMNS)
     used = set()  # file names written in this run (a rerun overwrites the files)
-    # utf-8-sig: the enhanced CSV is written with a BOM
-    with open(args.csv, encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f)
-        for column in ("id", "libris_id"):
-            if column not in reader.fieldnames:
-                parser.error(f"{args.csv} has no column {column}")
-        for row in reader:
-            libris_id = (row.get("libris_id") or "").strip()
-            if not libris_id or not (args.all or row.get("safe_match") == "1"):
-                skipped += 1
-                continue
-            if (row["id"], libris_id) in created:
-                done += 1  # created in an earlier run
-                continue
-            # looked up on the LIBRIS_EP server: the redirect is then that server's record URL
-            record_url, status, message = redirect_url(endpoint_url(libris_id))
-            if not record_url:
-                failed += 1
-                if args.send:
-                    error_writer.writerow([row["id"], row.get("title", ""), libris_id, timestamp(), status, message])
-                    error_file.flush()
-                continue
-            # with --all a card can have several candidates: <card id>_2.json, ...
+    for row in rows:
+        if row["id"] in skip:
+            skip_listed += 1
+            continue
+        libris_id = row["libris_id"]
+        if not libris_id:
+            skipped += 1
+            continue
+        if (row["id"], libris_id) in created:
+            done += 1  # created in an earlier run
+            continue
+        # looked up on the LIBRIS_EP server: the redirect is then that server's record URL
+        # rows that reach Libris (lookup and POST); the pause comes before the next one, not after the last row
+        if args.pause and processed and processed % args.pause_every == 0:
+            print(f"{processed} rows processed, pausing {args.pause:g} s", file=sys.stderr)
+            time.sleep(args.pause)
+        processed += 1
+        record_url, status, message = redirect_url(endpoint_url(libris_id))
+        if not record_url:
+            failed += 1
+            if args.send:
+                error_writer.writerow([row["id"], row.get("title", ""), libris_id, timestamp(), status, message])
+                error_file.flush()
+            continue
+        payload = holding(row, record_url, args.library)
+        if args.json_files:
+            # a card can have several rows (e.g. tier 1a for two editions): <card id>_2.json, ...
             name, n = row["id"], 1
             while (f"{name}_{n}" if n > 1 else name) in used:
                 n += 1
             name = f"{name}_{n}" if n > 1 else name
             used.add(name)
-            path = os.path.join(args.outdir, f"{name}.json")
-            payload = holding(row, record_url, args.library)
-            with open(path, "w", encoding="utf-8") as out:
+            with open(os.path.join(args.outdir, f"{name}.json"), "w", encoding="utf-8") as out:
                 json.dump(payload, out, ensure_ascii=False, indent=2)
-            written += 1
-            if args.send:
-                status, result = post_holding(token, payload)
-                if status == 201:
-                    output_writer.writerow([row["id"], row.get("title", ""), libris_id, record_url, result,
-                                            timestamp(), status])
-                    output_file.flush()
-                    sent += 1
-                else:
-                    error_writer.writerow([row["id"], row.get("title", ""), libris_id, timestamp(), status, result])
-                    error_file.flush()
-                    print(f"  {row['id']}: POST failed, HTTP {status or '-'} {result}", file=sys.stderr)
-            if written % 100 == 0:
-                print(f"{written} holdings written", file=sys.stderr)
+        written += 1
+        if args.send:
+            status, result = post_holding(token, payload)
+            if status == 201:
+                output_writer.writerow([row["id"], row.get("title", ""), libris_id, record_url, result,
+                                        timestamp(), status])
+                output_file.flush()
+                sent += 1
+            else:
+                error_writer.writerow([row["id"], row.get("title", ""), libris_id, timestamp(), status, result])
+                error_file.flush()
+                print(f"  {row['id']}: POST failed, HTTP {status or '-'} {result}", file=sys.stderr)
+        if written % 100 == 0:
+            print(f"{written} holdings built", file=sys.stderr)
 
-    print(f"Wrote {written} holdings to {args.outdir}; {skipped} rows skipped (no match"
-          f"{'' if args.all else ' or not a safe match'}), {failed} lookups failed", file=sys.stderr)
+    print(f"Built {written} holdings" + (f", written to {args.outdir}" if args.json_files else " (no .json files)")
+          + f"; {skipped} rows skipped (no Libris id), "
+          f"{skip_listed} rows in --skip left out, "
+          f"{failed} lookups failed", file=sys.stderr)
     if args.send:
         output_file.close()
         error_file.close()

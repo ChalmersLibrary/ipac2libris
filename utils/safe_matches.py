@@ -10,6 +10,16 @@ with source_*; a good match is title >= 0.85, year within one year and an author
 title >= 0.75, year within one year and a matching author. A one-word title (on either side) also needs a matching
 author. Location is only supporting evidence (it is part of check_score but not of the decision).
 
+The rows to update in Libris are written to the sheet "Selected for update", with an extra column Worksheet (the
+sheet the row came from) after Score. Rules:
+    - only the tiers 1a, 2, 3, 4 and 5 (not 1b, No match, Rejected matches, Reference cards)
+    - a row with a Chalmers holding (zipa_holding, z_holding or za_holding) is always left out (so all of tier 4)
+    - a row is included if similarity >= 0.6 or check_score >= 80
+    - a row from tier 3 is also left out if another candidate of the same card has a Chalmers holding
+    - a selected row whose card has a holding on another candidate (other_holding; mostly 1a: the safe match has no
+      holding, but another Libris record of the card has) is kept for review: Worksheet is then
+      "<sheet> - existing holding?", shaded yellow
+
 Tiers:
     1a  safe_match=1, confirmed by the check
     1b  safe_match=1, the check disagrees
@@ -64,6 +74,13 @@ TIERS = {
 }
 # sheets that are not matches: not counted in "Matches (rows written)"
 NOT_MATCHES = ("no", "rejected", "ref")
+SELECTED_SHEET = "Selected for update"
+SELECTED_COLOUR = "70AD47"
+SELECTED_TIERS = ("1a", "2", "3", "4", "5")
+EXISTING_HOLDING = " - existing holding?"
+REVIEW_COLOUR = "FFEB9C"
+MIN_SIMILARITY = 0.6
+MIN_SCORE = 80
 GREY = PatternFill("solid", fgColor="D9D9D9")
 LINK = Font(color="0563C1", underline="single")
 
@@ -74,10 +91,11 @@ LEADING = [("id", "Card id"), ("check_score", "Score"), ("check_notes", "Check n
            ("location", "Place (card)"), ("source_location", "Place (Libris)"),
            ("year", "Year (card)"), ("source_year", "Year (Libris)"),
            ("libris_id", "Libris id"), ("match_stat", "Match stat"), ("similarity", "Similarity"),
-           ("zipa_holding", "Zipa holding"), ("z_holding", "Z holding"), ("za_holding", "Za holding")]
+           ("zipa_holding", "Zipa holding"), ("z_holding", "Z holding"), ("za_holding", "Za holding"),
+           ("other_holding", "Holding on other candidate"), ("worksheet", "Worksheet")]
 WIDTHS = {"check_notes": 42, "reason": 34, "title": 45, "source_title": 45, "author": 28, "source_author": 28,
           "location": 18, "source_location": 18, "libris_id": 36, "zipa_holding": 18, "z_holding": 18,
-          "za_holding": 18}
+          "za_holding": 18, "other_holding": 16, "worksheet": 30}
 
 
 def norm(s):
@@ -234,6 +252,13 @@ def select(group):
     return picked
 
 
+def other_holding(row, group):
+    """The libraries with a holding on another candidate of the same card, e.g. "Zipa, Z" ("" if none): the card may
+    already be held, even when this row has no holding itself."""
+    others = [r for r in group if r is not row]
+    return ", ".join(h.split("_")[0].capitalize() for h in HOLDINGS if any(r.get(h) for r in others))
+
+
 def full_title(row):
     """The card title with its remainder: "Kemi" + "en lärobok" -> "Kemi en lärobok"."""
     return " ".join(p for p in (row["title"].strip(), (row.get("remainder_of_title") or "").strip()) if p)
@@ -249,7 +274,47 @@ def number(value):
     return value if value != "" else None
 
 
+def has_holding(row):
+    return any((row.get(h) or "").strip() for h in HOLDINGS)
+
+
+def high_score(row):
+    try:
+        similarity = float(row["similarity"])
+    except (KeyError, TypeError, ValueError):
+        similarity = None
+    return (similarity is not None and similarity >= MIN_SIMILARITY) or row.get("check_score", 0) >= MIN_SCORE
+
+
+def sort_key(row):
+    return -(row.get("check_score") or 0), int(row["id"]) if row["id"].isdigit() else 0
+
+
+def select_for_update(tiers):
+    """(selected rows, each with worksheet and worksheet_colour set, counts) of the rows to update in Libris."""
+    # cards with a Chalmers holding on another Multiple candidate
+    held_cards = {r["id"] for r in tiers["4"] if has_holding(r)}
+    selected, counts = [], Counter()
+    for tier in SELECTED_TIERS:
+        sheet, colour = TIERS[tier][:2]
+        for row in sorted(tiers[tier], key=sort_key):
+            if has_holding(row):
+                counts[f"left out, holding: {sheet}"] += 1
+                continue
+            review = bool((row.get("other_holding") or "").strip())
+            keep = high_score(row) and not (tier == "3" and (row["id"] in held_cards or review))
+            if keep:
+                # the card may already be held, as another Libris record (e.g. another print or edition)
+                worksheet = sheet + EXISTING_HOLDING if review else sheet
+                selected.append({**row, "worksheet": worksheet, "worksheet_colour": REVIEW_COLOUR if review else colour})
+                counts[worksheet] += 1
+            else:
+                counts[f"left out, rules: {sheet}"] += 1
+    return selected, counts
+
+
 def write_xlsx(path, tiers, columns, summary):
+    """Writes the workbook and returns the selection for update: (selected, counts)."""
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Summary"
@@ -275,8 +340,9 @@ def write_xlsx(path, tiers, columns, summary):
     # snake_case -> "Shelf heading"; camelCase names (shelfMark, shelfLabel) are kept as they are
     heading = lambda c: headings.get(c, c if c != c.lower() else c.replace("_", " ").capitalize())
     libris = {c for c in columns if c.startswith("source_") or c in ("libris_id", "similarity", *HOLDINGS)}
-    for tier, (sheet, colour, _, _) in TIERS.items():
-        ws = wb.create_sheet(sheet)
+
+    def write_sheet(name, colour, rows, columns, index=None):
+        ws = wb.create_sheet(name, index)
         ws.sheet_properties.tabColor = colour
         ws.append([heading(c) for c in columns])
         for cell in ws[1]:
@@ -284,11 +350,13 @@ def write_xlsx(path, tiers, columns, summary):
             cell.fill = PatternFill("solid", fgColor=colour)
         grey = [i for i, c in enumerate(columns, 1) if c in libris]
         link_col = columns.index("libris_id") + 1
-        rows = sorted(tiers[tier], key=lambda r: (-(r.get("check_score") or 0), int(r["id"]) if r["id"].isdigit() else 0))
+        worksheet_col = columns.index("worksheet") + 1 if "worksheet" in columns else None
         for n, row in enumerate(rows, 2):
             ws.append([number(row.get(c, "")) for c in columns])
             for i in grey:
                 ws.cell(n, i).fill = GREY
+            if worksheet_col:
+                ws.cell(n, worksheet_col).fill = PatternFill("solid", fgColor=row["worksheet_colour"])
             link = ws.cell(n, link_col)
             if isinstance(link.value, str) and link.value.startswith("http"):
                 link.hyperlink = link.value
@@ -297,7 +365,26 @@ def write_xlsx(path, tiers, columns, summary):
             ws.column_dimensions[get_column_letter(i)].width = WIDTHS.get(c, max(10, len(heading(c)) + 3))
         ws.freeze_panes = "B2"
         ws.auto_filter.ref = ws.dimensions
+
+    for tier, (sheet, colour, _, _) in TIERS.items():
+        write_sheet(sheet, colour, sorted(tiers[tier], key=sort_key), columns)
+
+    # the rows to update in Libris, right after Summary, with Worksheet after Score
+    selected, counts = select_for_update(tiers)
+    selected_columns = list(columns)
+    selected_columns.insert(columns.index("check_score") + 1, "worksheet")
+    write_sheet(SELECTED_SHEET, SELECTED_COLOUR, selected, selected_columns, 1)
+    ws = wb["Summary"]
+    ws.append([])
+    ws.append([SELECTED_SHEET, len(selected),
+               f"Rows to update in Libris, from the tiers 1a, 2, 3 and 5: no Chalmers holding, and Similarity >= "
+               f"{MIN_SIMILARITY} or Score >= {MIN_SCORE}",
+               "Update in Libris; Worksheet \"... - existing holding?\": check the holding on another record first"])
+    for cell in ws[ws.max_row]:
+        cell.fill = PatternFill("solid", fgColor=SELECTED_COLOUR)
+    ws.cell(ws.max_row, 1).font = bold
     wb.save(path)
+    return selected, counts
 
 
 def main():
@@ -328,7 +415,8 @@ def main():
                     else:
                         row, reason = best(checked(group)), f"Reference card, {candidates(group)}"
                         left_out["reference_card=1"] += len(group)
-                    tiers["ref"].append({**row, "title": full_title(row), "reason": reason})
+                    tiers["ref"].append({**row, "title": full_title(row),
+                                         "other_holding": other_holding(row, group), "reason": reason})
                 if no_match:
                     reason = "No match, reference card" if group[0]["reference_card"] == "1" else "No match"
                     tiers["no"].extend({**row, "title": full_title(row), "reason": reason} for row in group)
@@ -337,14 +425,16 @@ def main():
                     continue
                 picked = select(group)
                 for tier, row, reason in picked:
-                    tiers[tier].append({**row, "title": full_title(row), "reason": reason})
+                    tiers[tier].append({**row, "title": full_title(row),
+                                         "other_holding": other_holding(row, group), "reason": reason})
                 if not picked:
                     row = best(group)
-                    tiers["rejected"].append({**row, "title": full_title(row),
+                    tiers["rejected"].append({**row, "title": full_title(row), "other_holding": other_holding(row, group),
                                               "reason": f"{candidates(group)}, check fails"})
 
     # the holding columns are only there when enhance_outfile.py ran with the Libris holding lookup
-    lead = [c for c, _ in LEADING if c not in HOLDINGS or c in original]
+    lead = [c for c, _ in LEADING if c != "worksheet" and (c not in HOLDINGS or c in original)
+            and (c != "other_holding" or any(h in original for h in HOLDINGS))]
     # remainder_of_title is part of title; card and edition_idx are not needed in the output
     columns = lead + [c for c in original if c not in lead and c not in ("remainder_of_title", "card", "edition_idx")]
     written = [row for tier, rows in tiers.items() if tier not in NOT_MATCHES for row in rows]
@@ -354,12 +444,21 @@ def main():
                ("Rejected matches, cards (own sheet)", len(tiers["rejected"])),
                ("Reference cards (own sheet)", len(tiers["ref"])), ("Matches (rows written)", len(written)),
                ("Cards covered", len({r["id"] for r in written})), ("Created", date.today().isoformat())]
-    write_xlsx(output, tiers, columns, summary)
+    selected, counts = write_xlsx(output, tiers, columns, summary)
 
     for label, value in summary[1:]:
         print(f"{label}: {value}")
     for tier, rows in tiers.items():
         print(f"  {TIERS[tier][0]}: {len(rows)}")
+    print(f"{SELECTED_SHEET}:")
+    for label, value in counts.items():
+        if not label.startswith("left out"):
+            print(f"  {label}: {value}")
+    print("  Left out:")
+    for label, value in sorted(counts.items()):
+        if label.startswith("left out"):
+            print(f"    {label[len('left out, '):]}: {value}")
+    print(f"  Rows selected: {len(selected)} ({len({r['id'] for r in selected})} cards)")
     print(f"Wrote {output}")
 
 
