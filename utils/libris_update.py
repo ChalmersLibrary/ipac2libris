@@ -9,11 +9,14 @@ Cards in --skip (a text file with one card id per line) are left out. With --pau
 after every --pause-every (default 100) processed rows, i.e. rows looked up in Libris (and sent).
 With --no-json-files no .json files are written, only the logs (in --outdir unless --output-log and --error-log
 say otherwise). With --dry-run nothing is sent to Libris (and nothing is logged).
+
+Errors do not stop the script: a row that fails (lookup, POST or anything else) is logged to --error-log and the
+next row is processed. An expired token is renewed, and 429/502-504 answers are retried. A POST that got no answer
+is logged with "the holding may have been created": check that card in Libris before a rerun.
 """
 
 import argparse
 import csv
-import functools
 import json
 import os
 import sys
@@ -44,16 +47,27 @@ ERROR_COLUMNS = ["id", "title", "libris_id", "timestamp", "http_status_code", "h
 FIELDS = {"Card id": "id", "Title (card)": "title", "Libris id": "libris_id", "shelfMark": "shelfMark",
           "shelfLabel": "shelfLabel", "Serial holdings": "serial_holdings"}
 REQUIRED = ("Card id", "Libris id")
+# retries of a request that the server refused for now (429, 502-504) or that could not connect
+RETRIES = 3
+RETRY_STATUS = (429, 502, 503, 504)
+RETRY_WAIT = 10  # seconds, doubled for every retry (unless the server sends Retry-After)
+# a POST without an answer may still have created the holding
+MAYBE_CREATED = "no answer, the holding may have been created: check Libris before a rerun"
 NOTES = ["Maskinellt genererat bestånd. Annan upplaga eller del kan finnas.", "Projekt Chalmers Katalog -65"]
 
 session = requests.Session()
 session.headers["User-Agent"] = USER_AGENT
 
 
+class TokenError(Exception):
+    pass
+
+
 def bearer_token():
-    """An access token from the Libris login service (OAuth client credentials); exits if none is returned."""
+    """An access token from the Libris login service (OAuth client credentials); raises TokenError if none is
+    returned."""
     if not (LIBRIS_UID and LIBRIS_PW):
-        sys.exit("libris_uid and libris_pw must be set in .env")
+        raise TokenError("libris_uid and libris_pw must be set in .env")
     try:
         response = requests.post(TOKEN_URL, params={"grant_type": "client_credentials"},
                                  auth=(LIBRIS_UID, LIBRIS_PW), headers={"User-Agent": USER_AGENT}, timeout=30)
@@ -61,25 +75,63 @@ def bearer_token():
         token = response.json()["access_token"]
     except (requests.RequestException, ValueError, KeyError) as e:
         # the response body is not printed, it could hold credentials
-        sys.exit(f"Could not get a Libris token from {TOKEN_URL}: {type(e).__name__} {e}")
+        raise TokenError(f"Could not get a Libris token from {TOKEN_URL}: {type(e).__name__} {e}") from None
     print(f"Got a Libris token from {TOKEN_URL}", file=sys.stderr)
     return token
 
 
-def post_holding(token, payload):
+def retry_wait(response, attempt):
+    """Seconds to wait before retry attempt (0, 1, ...): Retry-After if the server sent it in seconds."""
+    after = response.headers.get("Retry-After", "") if response is not None else ""
+    return min(int(after), 300) if after.isdigit() else RETRY_WAIT * 2 ** attempt
+
+
+def post_holding(auth, payload):
     """POSTs a holding to LIBRIS_EP/data: (HTTP status, the new holding's URL) on 201, otherwise
-    (HTTP status or "" when there was no response, the error message)."""
-    try:
-        response = session.post(f"{LIBRIS_EP}/data", data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                                headers={"Authorization": f"Bearer {token}",
-                                         "Content-Type": "application/ld+json",
-                                         "XL-Active-Sigel": LIBRIS_SIGEL},
-                                timeout=60)
-    except requests.RequestException as e:
-        return "", f"{type(e).__name__}: {e}"
-    if response.status_code == 201:
-        return 201, response.headers.get("Location", "")
-    return response.status_code, " ".join(response.text.split())[:500] or response.reason
+    (HTTP status or "" when there was no response, the error message); never raises. auth is {"token": ...}: on a
+    401 (the token has expired) a new token is fetched and the POST sent again. 429 and 502-504 and a failed connect
+    are retried RETRIES times; a POST that got no answer is not (it may have created the holding)."""
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    refreshed = False
+    attempt = 0
+    while True:
+        try:
+            response = session.post(f"{LIBRIS_EP}/data", data=data,
+                                    headers={"Authorization": f"Bearer {auth['token']}",
+                                             "Content-Type": "application/ld+json",
+                                             "XL-Active-Sigel": LIBRIS_SIGEL},
+                                    timeout=60)
+        except requests.ConnectTimeout as e:
+            # not connected: nothing was sent
+            if attempt < RETRIES:
+                time.sleep(retry_wait(None, attempt))
+                attempt += 1
+                continue
+            return "", f"{type(e).__name__}: {e}"
+        except requests.RequestException as e:
+            return "", f"{type(e).__name__}: {e} ({MAYBE_CREATED})"
+        except Exception as e:
+            return "", f"{type(e).__name__}: {e}"
+        if response.status_code == 201:
+            return 201, response.headers.get("Location", "")
+        if response.status_code == 401 and not refreshed:
+            refreshed = True
+            try:
+                auth["token"] = bearer_token()
+            except TokenError as e:
+                return 401, f"token expired, a new one could not be fetched: {e}"
+            continue
+        if response.status_code in RETRY_STATUS and attempt < RETRIES:
+            wait = retry_wait(response, attempt)
+            print(f"  POST: HTTP {response.status_code}, retrying in {wait} s", file=sys.stderr)
+            time.sleep(wait)
+            attempt += 1
+            continue
+        try:
+            message = " ".join(response.text.split())[:500]
+        except Exception:
+            message = ""
+        return response.status_code, message or response.reason
 
 
 def endpoint_url(libris_id):
@@ -94,23 +146,35 @@ def endpoint_url(libris_id):
     return url._replace(scheme=ep.scheme, netloc=ep.netloc).geturl()
 
 
-@functools.cache
+redirects = {}  # libris_id -> the result of redirect_url, only for those that redirect
+
+
 def redirect_url(libris_id):
     """(the Location the Libris URL redirects to, HTTP status, error message); the URL is "" if it does not
-    redirect or the request fails."""
-    try:
-        # not followed: the first redirect is the one we want
-        response = session.head(libris_id, allow_redirects=False, timeout=30)
-    except requests.RequestException as e:
-        print(f"  {libris_id}: request failed ({type(e).__name__})", file=sys.stderr)
-        return "", "", f"libris_id lookup failed: {type(e).__name__}"
+    redirect or the request fails (never raises). Failures are not cached: a later row with the same libris_id is
+    looked up again. 429, 5xx and failed requests are retried RETRIES times (a HEAD changes nothing)."""
+    if libris_id in redirects:
+        return redirects[libris_id]
+    for attempt in range(RETRIES + 1):
+        try:
+            # not followed: the first redirect is the one we want
+            response = session.head(libris_id, allow_redirects=False, timeout=30)
+        except Exception as e:
+            if attempt < RETRIES:
+                time.sleep(retry_wait(None, attempt))
+                continue
+            return "", "", f"libris_id lookup failed: {type(e).__name__}: {e}"
+        if (response.status_code in RETRY_STATUS or response.status_code >= 500) and attempt < RETRIES:
+            time.sleep(retry_wait(response, attempt))
+            continue
+        break
     if not response.is_redirect:
-        print(f"  {libris_id}: HTTP {response.status_code}, no redirect", file=sys.stderr)
         return "", response.status_code, "libris_id lookup: no redirect"
     # some records redirect to http://
     location = response.headers.get("Location", "")
-    return ("https://" + location[len("http://"):] if location.startswith("http://") else location,
-            response.status_code, "")
+    redirects[libris_id] = ("https://" + location[len("http://"):] if location.startswith("http://") else location,
+                            response.status_code, "")
+    return redirects[libris_id]
 
 
 def log_writer(path, columns):
@@ -229,9 +293,15 @@ def main():
               f"{sum(r['id'] in skip for r in rows)} rows of them in the sheet", file=sys.stderr)
     print(f"Read {len(rows)} rows from {args.xlsx}, sheet '{sheet}'", file=sys.stderr)
     os.makedirs(args.outdir, exist_ok=True)
-    token = bearer_token()  # before the file is processed: no point in building holdings that cannot be sent
+    auth = {}
+    if args.send:
+        # before the file is processed: no point in building holdings that cannot be sent
+        try:
+            auth["token"] = bearer_token()
+        except TokenError as e:
+            sys.exit(str(e))
 
-    written = skipped = failed = sent = done = skip_listed = processed = 0
+    written = skipped = failed = sent = done = skip_listed = processed = errors = 0
     created = set()
     if args.send:
         output_log = args.output_log or os.path.join(args.outdir, "output.csv")
@@ -239,68 +309,80 @@ def main():
         created = already_created(output_log)  # read before the log is opened for appending
         output_file, output_writer = log_writer(output_log, OUTPUT_COLUMNS)
         error_file, error_writer = log_writer(error_log, ERROR_COLUMNS)
-    used = set()  # file names written in this run (a rerun overwrites the files)
-    for row in rows:
-        if row["id"] in skip:
-            skip_listed += 1
-            continue
-        libris_id = row["libris_id"]
-        if not libris_id:
-            skipped += 1
-            continue
-        if (row["id"], libris_id) in created:
-            done += 1  # created in an earlier run
-            continue
-        # looked up on the LIBRIS_EP server: the redirect is then that server's record URL
-        # rows that reach Libris (lookup and POST); the pause comes before the next one, not after the last row
-        if args.pause and processed and processed % args.pause_every == 0:
-            print(f"{processed} rows processed, pausing {args.pause:g} s", file=sys.stderr)
-            time.sleep(args.pause)
-        processed += 1
-        record_url, status, message = redirect_url(endpoint_url(libris_id))
-        if not record_url:
-            failed += 1
-            if args.send:
-                error_writer.writerow([row["id"], row.get("title", ""), libris_id, timestamp(), status, message])
-                error_file.flush()
-            continue
-        payload = holding(row, record_url, args.library)
-        if args.json_files:
-            # a card can have several rows (e.g. tier 1a for two editions): <card id>_2.json, ...
-            name, n = row["id"], 1
-            while (f"{name}_{n}" if n > 1 else name) in used:
-                n += 1
-            name = f"{name}_{n}" if n > 1 else name
-            used.add(name)
-            with open(os.path.join(args.outdir, f"{name}.json"), "w", encoding="utf-8") as out:
-                json.dump(payload, out, ensure_ascii=False, indent=2)
-        written += 1
+
+    def log_error(row, status, message):
+        print(f"  {row['id']}: {'HTTP ' + str(status) + ' ' if status else ''}{message}", file=sys.stderr)
         if args.send:
-            status, result = post_holding(token, payload)
-            if status == 201:
-                output_writer.writerow([row["id"], row.get("title", ""), libris_id, record_url, result,
-                                        timestamp(), status])
-                output_file.flush()
-                sent += 1
-            else:
-                error_writer.writerow([row["id"], row.get("title", ""), libris_id, timestamp(), status, result])
-                error_file.flush()
-                print(f"  {row['id']}: POST failed, HTTP {status or '-'} {result}", file=sys.stderr)
-        if written % 100 == 0:
-            print(f"{written} holdings built", file=sys.stderr)
+            error_writer.writerow([row["id"], row.get("title", ""), row["libris_id"], timestamp(), status, message])
+            error_file.flush()
+
+    used = set()  # file names written in this run (a rerun overwrites the files)
+    try:
+        for row in rows:
+            if row["id"] in skip:
+                skip_listed += 1
+                continue
+            libris_id = row["libris_id"]
+            if not libris_id:
+                skipped += 1
+                continue
+            if (row["id"], libris_id) in created:
+                done += 1  # created in an earlier run
+                continue
+            # rows that reach Libris (lookup and POST); the pause comes before the next one, not after the last row
+            if args.pause and processed and processed % args.pause_every == 0:
+                print(f"{processed} rows processed, pausing {args.pause:g} s", file=sys.stderr)
+                time.sleep(args.pause)
+            processed += 1
+            try:
+                # looked up on the LIBRIS_EP server: the redirect is then that server's record URL
+                record_url, status, message = redirect_url(endpoint_url(libris_id))
+                if not record_url:
+                    failed += 1
+                    log_error(row, status, message)
+                    continue
+                payload = holding(row, record_url, args.library)
+                if args.json_files:
+                    # a card can have several rows (e.g. tier 1a for two editions): <card id>_2.json, ...
+                    name, n = row["id"], 1
+                    while (f"{name}_{n}" if n > 1 else name) in used:
+                        n += 1
+                    name = f"{name}_{n}" if n > 1 else name
+                    used.add(name)
+                    with open(os.path.join(args.outdir, f"{name}.json"), "w", encoding="utf-8") as out:
+                        json.dump(payload, out, ensure_ascii=False, indent=2)
+                written += 1
+                if written % 100 == 0:
+                    print(f"{written} holdings built", file=sys.stderr)
+                if args.send:
+                    status, result = post_holding(auth, payload)
+                    if status == 201:
+                        output_writer.writerow([row["id"], row.get("title", ""), libris_id, record_url, result,
+                                                timestamp(), status])
+                        output_file.flush()
+                        sent += 1
+                    else:
+                        errors += 1
+                        log_error(row, status, f"POST failed: {result}")
+            except Exception as e:
+                # anything else (e.g. a .json file that cannot be written): logged, the next row is processed
+                errors += 1
+                log_error(row, "", f"{type(e).__name__}: {e}")
+    except KeyboardInterrupt:
+        print(f"Interrupted after {processed} processed rows", file=sys.stderr)
+    finally:
+        if args.send:
+            output_file.close()
+            error_file.close()
 
     print(f"Built {written} holdings" + (f", written to {args.outdir}" if args.json_files else " (no .json files)")
-          + f"; {skipped} rows skipped (no Libris id), "
-          f"{skip_listed} rows in --skip left out, "
-          f"{failed} lookups failed", file=sys.stderr)
+          + f"; {skipped} rows skipped (no Libris id), {skip_listed} rows in --skip left out, "
+          f"{failed} lookups failed, {errors} other errors", file=sys.stderr)
     if args.send:
-        output_file.close()
-        error_file.close()
         if done:
             print(f"{done} cards skipped, already in {output_log}", file=sys.stderr)
         print(f"Sent {sent} of {written} holdings to {LIBRIS_EP}/data as {LIBRIS_SIGEL}; "
               f"created: {output_log}, errors: {error_log}", file=sys.stderr)
-
 
 if __name__ == "__main__":
     main()
