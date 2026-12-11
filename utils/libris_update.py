@@ -21,6 +21,7 @@ import json
 import os
 import sys
 import time
+import unicodedata
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -202,12 +203,14 @@ def timestamp():
 
 
 def text(value):
-    """A cell value as text: the xlsx stores numeric strings as numbers (card id 35, shelfMark 761)."""
+    """A cell value as text, NFC-normalized and stripped: the xlsx stores numeric strings as numbers (card id 35,
+    shelfMark 761)."""
     if value is None:
         return ""
     if isinstance(value, float) and value.is_integer():
         value = int(value)
-    return str(value).strip()
+    # NFC: a letter and its combining mark ("o" + U+0308) as one character ("ö"), as Libris stores them
+    return unicodedata.normalize("NFC", str(value)).strip()
 
 
 def read_rows(path):
@@ -245,8 +248,11 @@ def holding(row, record_url, library):
 
     item = {"@id": "https://id.kb.se/TEMPID#it", "@type": "Item", "heldBy": library_ref,
             "itemOf": {"@id": record_url + "#it"}}
-    # the card's holdings lines joined into one line
-    serial_holdings = " ".join((row.get("serial_holdings") or "").split())
+    # the card's holdings lines joined into one line with "; ": a trailing ",", ";" or "." of a line is dropped before
+    # the "; " (the last line keeps its "."), spaces within a line collapsed
+    lines = [" ".join(line.split()).rstrip(",;").rstrip() for line in (row.get("serial_holdings") or "").splitlines()]
+    lines = [line for line in lines if line]
+    serial_holdings = "; ".join([line.rstrip(".").rstrip() for line in lines[:-1]] + lines[-1:])
     if serial_holdings:
         item["marc:hasTextualHoldingsBasicBibliographicUnit"] = [
             {"@type": "marc:TextualHoldingsBasicBibliographicUnit", "marc:textualString": serial_holdings}]

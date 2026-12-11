@@ -24,7 +24,8 @@ Tiers:
     1a  safe_match=1, confirmed by the check
     1b  safe_match=1, the check disagrees
     2   Single, safe_match=0, good match
-    3   best candidate of a Multiple match (if it is a good match and not already a safe_match=1 row)
+    3   best candidate of a Multiple match (if it is a good match and no candidate of the card has safe_match=1: the
+        card is then in 1a/1b already, and a second record would give it a second holding)
     4   other Multiple candidate with a Chalmers holding (zipa_holding, z_holding, za_holding), good match
     5   Unqualified, good match
 """
@@ -243,7 +244,8 @@ def select(group):
             picked.append(("5", row, "Unqualified, good match on the fields"))
     elif stat == "Multiple":
         top = best(group)
-        if top["check_good"] and top["safe_match"] != "1":
+        # not when another candidate is the safe match (1a/1b): often a duplicate Libris record of the same book
+        if top["check_good"] and not any(r["safe_match"] == "1" for r in group):
             picked.append(("3", top, f"best of {len(group)} Multiple candidates"))
         for row in group:
             if row is not top and row["safe_match"] != "1" and row["check_good"] and any(row.get(h) for h in HOLDINGS):
