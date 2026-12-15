@@ -12,6 +12,7 @@ env/
 .env
 
 # Local folders and files
+.vscode/
 logs/
 cth_cards/
 img_tmp/
@@ -21,11 +22,18 @@ matched_data/
 outfiles/
 cth-test/
 output/
+csv/
+/*.csv
+/*.xlsx
+/*.log
 
 # Local runtime files (keep the folders, ignore their contents)
 out/*
 !out/.gitkeep
 results.tsv
+
+# Excel lock files (while a workbook is open)
+~$*
 
 # DuckDB databases (Tesseract cache, card records) and their write-ahead logs
 *.db
