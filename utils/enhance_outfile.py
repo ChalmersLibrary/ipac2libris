@@ -49,6 +49,38 @@ SHELF_EXCEPTIONS = {
 }
 
 
+# clean_label: punctuation of the shelf heading as written on the card, applied until nothing changes
+LOWER, UPPER = "a-zåäöüéèøæ", "A-ZÅÄÖÜÉØÆ"
+LABEL_RULES = [
+    (r":/", ":"),                                         # "1956:/3/" -> "1956:3"
+    (r"(?<!\d)/|/(?!\d)", " "),                           # a slash, unless it is between digits (3/12, 1962/63)
+    (r",\s*\.{2,}\s*", ", "),                             # "Manne, ... 1886" -> "Manne, 1886"
+    (r",\s+\.(?!\.)\s*", ". "),                           # "föreningens, . 344" -> "föreningens. 344"
+    (r"\s*\.{2,}\s*", ". "),                              # "Ostwald's...Nr.88" -> "Ostwald's. Nr.88"
+    (r"\.\s+\.", ". "),                                   # ". ." left by the rules above
+    (r"\s+\.(?=\S)", ". "),                               # "Publikationer .Sveriges" -> "Publikationer. Sveriges"
+    (r"\s+([.,])", r"\1"),                                # "philosophy . 3" -> "philosophy. 3", "Nr 51 ." -> "Nr 51."
+    (rf"([{LOWER}])\.([{UPPER}][{LOWER}])", r"\1. \2"),   # "Tekniska.Nr 146" -> "Tekniska. Nr 146"
+    (rf",([{LOWER}{UPPER}])", r", \1"),                   # "Förlag,Militär..." -> "Förlag, Militär..."
+    (r"\s{2,}", " "),
+]
+
+
+def clean_label(label):
+    """The shelf heading as shelfLabel: "..", "...", stray "/" and spacing around "." and "," cleaned up, e.g.
+    "Klassiker, Ostwald's...Nr.106." -> "Klassiker, Ostwald's. Nr.106.", "nybyggnaderna /vid K.T.H./ .1918" ->
+    "nybyggnaderna vid K.T.H. 1918". A "." before a number ("Nr.88"), a "/" between digits ("3/12") and
+    abbreviations ("U.S.dep.") are kept."""
+    label = (label or "").strip()
+    previous = None
+    while label != previous:
+        previous = label
+        for pattern, replacement in LABEL_RULES:
+            label = re.sub(pattern, replacement, label)
+        label = label.strip()
+    return label
+
+
 def format_note(text):
     words = text.lower()
     note = "Fol. Br." if "fol" in words and "br" in words else "Fol." if "fol" in words else "Br."
@@ -64,7 +96,7 @@ def shelf_mark_label(shelf, classification, heading):
     - AS -> Ap, QD -> QDb, VK/VM + 1 digit, 1 or 2 -> Vp
     - letters + 1 digit, 1 or 2 -> letters + p, otherwise only the letters
     - exceptions in SHELF_EXCEPTIONS come first, e.g. TA 402 -> TAp, SB 2 -> (Sp)
-    - shelfLabel is the shelf heading, only when there is a shelf code to arrange by"""
+    - shelfLabel is the shelf heading (cleaned by clean_label), only when there is a shelf code to arrange by"""
     text = (shelf or classification or "").strip()
     if not text:
         return "", ""
@@ -98,7 +130,7 @@ def shelf_mark_label(shelf, classification, heading):
         label = "Vp" if periodical else letters
     else:
         label = letters + "p" if periodical else letters
-    return f"{prefix}{label}", (heading or "").strip()
+    return f"{prefix}{label}", clean_label(heading)
 
 
 FINDHOLD_URL = "https://libris.kb.se/_findhold"
