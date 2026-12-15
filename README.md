@@ -155,7 +155,7 @@ A `shelf_label` is added after `shelf_heading`: the shelf arrangement used in th
 ### utils/safe_matches.py    
 
 Will try and compile the reasonably safe Libris matches from the *_enhanced.csv files (written by enhance_outfile.py) into an Excel file: a Summary sheet and one sheet per tier, with all original columns plus check_score,
-check_notes and reason. Also produces a much more readable output for the manual review.     
+check_notes and reason, including a separate sheet of records selected for suggested updates in Libris. Also produces a much more readable output for the manual review.     
 
 `python utils/safe_matches.py matched_data/10619180 --output-xlsx safe_matches_10619180_261105.xlsx`   
 
@@ -169,6 +169,9 @@ Helper utility for batch creating (new) local holdings records in Libris, using 
 
 Helper utility for batch downloading IPAC images (jpeg) to local storage, using a given range of id:s. See the actual script for more documentation and available parameters.   
 
+### utils/manual_check_matches.py    
+
+Tool for manually (and visually) compare and verify OCR:ed card data with suggested matchings in Libris. Require *tkinter* and local access to the card JPEGs and output files. See code for other requirements and documentation.      
 
 ## CLI usage (batch)  
 

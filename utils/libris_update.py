@@ -5,7 +5,9 @@ as a workbook of its own, with rows removed by hand) and writes a Libris holding
 Each holding is also POSTed to LIBRIS_EP/data (as LIBRIS_SIGEL). A 201 (the new holding's URL in the
 Location header) is logged to --output-log, anything else to --error-log, as are libris_ids that could not be looked
 up. Cards already in --output-log (same id and libris_id) are skipped, so a rerun does not create duplicate holdings.
-Cards in --skip (a text file with one card id per line) are left out. With --pause the script waits that many seconds
+Libris allows one holding per library and record: a card whose record already has a holding from another card (in
+this run, in --output-log or in --previous-logs) is not sent but logged to --error-log as "not sent: the record
+already has a holding from card ..." (Libris would answer 404 "Document not found"). Cards in --skip (a text file with one card id per line) are left out. With --pause the script waits that many seconds
 after every --pause-every (default 100) processed rows, i.e. rows looked up in Libris (and sent).
 With --no-json-files no .json files are written, only the logs (in --outdir unless --output-log and --error-log
 say otherwise). With --dry-run nothing is sent to Libris (and nothing is logged).
@@ -190,12 +192,25 @@ def log_writer(path, columns):
     return f, writer
 
 
-def already_created(path):
-    """(id, libris_id) of the holdings already created according to the output log."""
-    if not os.path.exists(path):
-        return set()
-    with open(path, encoding="utf-8", newline="") as f:
-        return {(row["id"], row["libris_id"]) for row in csv.DictReader(f) if row.get("http_status_code") == "201"}
+def already_created(paths):
+    """The holdings already created (201) according to the output logs: (set of (id, libris_id), {libris_id: card id},
+    {record URL (libris_redir): card id}). A missing log is skipped, and so are holdings created on another server
+    than LIBRIS_EP (a staging log does not count in production, nor the other way round)."""
+    server = urlsplit(LIBRIS_EP).netloc
+    done, by_libris_id, by_record = set(), {}, {}
+    for path in paths:
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8", newline="") as f:
+            for row in csv.DictReader(f):
+                if row.get("http_status_code") == "201":
+                    if server and urlsplit(row.get("libris_redir") or "").netloc not in ("", server):
+                        continue
+                    done.add((row["id"], row["libris_id"]))
+                    by_libris_id.setdefault(row["libris_id"], row["id"])
+                    if row.get("libris_redir"):
+                        by_record.setdefault(row["libris_redir"], row["id"])
+    return done, by_libris_id, by_record
 
 
 def timestamp():
@@ -282,6 +297,9 @@ def main():
     parser.add_argument("--skip", help="text file with card ids to leave out, one per line (e.g. utils/skiplist.txt)")
     parser.add_argument("--output-log", help="CSV log of the holdings created (201) "
                                              "(default: <outdir>/output.csv); appended to")
+    parser.add_argument("--previous-logs", nargs="*", default=[], metavar="CSV",
+                        help="output logs of earlier runs (e.g. libris_outfiles/logs/*/output.csv): their records "
+                             "already have a holding, so no other card is sent for them")
     parser.add_argument("--error-log", help="CSV log of the failed POSTs and lookups "
                                             "(default: <outdir>/error.csv); appended to")
     args = parser.parse_args()
@@ -307,12 +325,15 @@ def main():
         except TokenError as e:
             sys.exit(str(e))
 
-    written = skipped = failed = sent = done = skip_listed = processed = errors = 0
-    created = set()
+    written = skipped = failed = sent = done = skip_listed = processed = errors = held = 0
+    output_log = args.output_log or os.path.join(args.outdir, "output.csv")
+    error_log = args.error_log or os.path.join(args.outdir, "error.csv")
+    # read before the log is opened for appending; also with --dry-run, to show which cards would not be sent
+    created, holder_by_libris_id, holder_by_record = already_created(
+        [output_log] + [p for p in args.previous_logs if os.path.abspath(p) != os.path.abspath(output_log)])
+    if holder_by_libris_id:
+        print(f"{len(holder_by_libris_id)} records already have a holding according to the logs", file=sys.stderr)
     if args.send:
-        output_log = args.output_log or os.path.join(args.outdir, "output.csv")
-        error_log = args.error_log or os.path.join(args.outdir, "error.csv")
-        created = already_created(output_log)  # read before the log is opened for appending
         output_file, output_writer = log_writer(output_log, OUTPUT_COLUMNS)
         error_file, error_writer = log_writer(error_log, ERROR_COLUMNS)
 
@@ -335,6 +356,12 @@ def main():
             if (row["id"], libris_id) in created:
                 done += 1  # created in an earlier run
                 continue
+            # one holding per library and record: a second card for the same record would get a 404
+            holder = holder_by_libris_id.get(libris_id)
+            if holder and holder != row["id"]:
+                held += 1
+                log_error(row, "", f"not sent: the record already has a {args.library} holding, from card {holder}")
+                continue
             # rows that reach Libris (lookup and POST); the pause comes before the next one, not after the last row
             if args.pause and processed and processed % args.pause_every == 0:
                 print(f"{processed} rows processed, pausing {args.pause:g} s", file=sys.stderr)
@@ -347,6 +374,13 @@ def main():
                     failed += 1
                     log_error(row, status, message)
                     continue
+                # another libris_id can lead to the same record (e.g. an old id of a merged record)
+                holder = holder_by_record.get(record_url)
+                if holder and holder != row["id"]:
+                    held += 1
+                    log_error(row, "", f"not sent: the record already has a {args.library} holding, from card "
+                                       f"{holder} (via {record_url})")
+                    continue
                 payload = holding(row, record_url, args.library)
                 if args.json_files:
                     # a card can have several rows (e.g. tier 1a for two editions): <card id>_2.json, ...
@@ -358,11 +392,17 @@ def main():
                     with open(os.path.join(args.outdir, f"{name}.json"), "w", encoding="utf-8") as out:
                         json.dump(payload, out, ensure_ascii=False, indent=2)
                 written += 1
+                if not args.send:
+                    # --dry-run: as if it were created, so a later card for the same record is reported
+                    holder_by_libris_id.setdefault(libris_id, row["id"])
+                    holder_by_record.setdefault(record_url, row["id"])
                 if written % 100 == 0:
                     print(f"{written} holdings built", file=sys.stderr)
                 if args.send:
                     status, result = post_holding(auth, payload)
                     if status == 201:
+                        holder_by_libris_id.setdefault(libris_id, row["id"])
+                        holder_by_record.setdefault(record_url, row["id"])
                         output_writer.writerow([row["id"], row.get("title", ""), libris_id, record_url, result,
                                                 timestamp(), status])
                         output_file.flush()
@@ -383,7 +423,8 @@ def main():
 
     print(f"Built {written} holdings" + (f", written to {args.outdir}" if args.json_files else " (no .json files)")
           + f"; {skipped} rows skipped (no Libris id), {skip_listed} rows in --skip left out, "
-          f"{failed} lookups failed, {errors} other errors", file=sys.stderr)
+          f"{failed} lookups failed, {held} not sent (the record already has a holding), {errors} other errors",
+          file=sys.stderr)
     if args.send:
         if done:
             print(f"{done} cards skipped, already in {output_log}", file=sys.stderr)
