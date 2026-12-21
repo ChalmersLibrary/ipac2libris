@@ -8,8 +8,8 @@ App for extracting structured quality data from previously scanned library cards
 * [Ollama LLM](https://ollama.com/) (latest version, installed and running locally or boxed). Mainly for running this app on a local PC.     
 *or*  
 * Access to a **vLLM** or a similair API service, such as [LiteLLM API Chatbot](https://docs.litellm.ai/docs/).            
-* VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b), [qwen3.6-35B](https://huggingface.co/RedHatAI/Qwen3.6-35B-A3B-NVFP4), [gemma-4-31B-it-NVFP4](https://huggingface.co/RedHatAI/gemma-4-31B-it-NVFP4) and [olmocr2:7b-q8](https://ollama.com/richardyoung/olmocr2:7b-q8) (for enhanced OCR)    
-* [Tesseract OCR Engine](https://github.com/tesseract-ocr/tesseract) (optional)    
+* VLM models, tested with [qwen2.5vl:7b](https://ollama.com/library/qwen2.5vl:7b) (locally, using Ollama) and [gemma-4-31B-it-NVFP4](https://huggingface.co/RedHatAI/gemma-4-31B-it-NVFP4) (HPC, LiteLLM) and [olmocr2:7b-q8](https://ollama.com/richardyoung/olmocr2:7b-q8) (for enhanced OCR)    
+* [Tesseract OCR Engine](https://github.com/tesseract-ocr/tesseract) (optional, see more below)    
 * A decent PC (preferrably Mac or Linux) with at least 8 GB RAM and quadcore CPU *or* access to an API Chatbot (see below)    
 * [Apptainer](https://apptainer.org/) portable container (if running in an HPC cluster, see below)    
 
@@ -111,10 +111,10 @@ It will also list the fields it could not read with certainty (`uncertain_fields
 
 ### ipac_vllm.py   
 
-Alternative route to Ollama, using *vLLM* or an external LiteLLM or other API service for OCS and data extraction. Same in- and output.    
+Alternative (recommended) route to Ollama, using *vLLM* or an external LiteLLM or other API service for OCR and data extraction. Same in- and output.    
 Add config parameters to *.env* and run as `python ipac_vllm.py <image path>`   
 
-Please note that each card will cost two API calls (VLMOCR plus extraction). If you'd rather have one call per card, set USE_VLMOCR=false; you might also switch Tesseract back on (USE_TESSERACT=true) in that case. That's worth comparing, since a large hosted model may not need the separate VLMOCR pass.    
+Please note that each card require two API calls (VLMOCR plus extraction). If you'd rather have one call per card, set USE_VLMOCR=false; you might also switch Tesseract back on (USE_TESSERACT=true) in that case. That's worth comparing, since a large hosted model may not need the separate VLMOCR pass (it might actually render more errors).    
 
 ### utils/ocr_tesseract.py   
 
