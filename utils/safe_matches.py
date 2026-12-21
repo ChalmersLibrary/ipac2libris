@@ -12,7 +12,11 @@ author. Location is only supporting evidence (it is part of check_score but not 
 
 The rows to update in Libris are written to the sheet "Selected for update", with an extra column Worksheet (the
 sheet the row came from) after Score. Rules:
-    - only the tiers 1a, 2, 3, 4 and 5 (not 1b, No match, Rejected matches, Reference cards)
+    - only the tiers 1a, 2, 3, 4 and 5 (not 1b, No match, Reference cards), and those Rejected matches that failed
+      the check only on the title proper: the full card title (with remainder_of_title) matches the full Libris
+      title (>= 0.85, more than one word on both sides), the year is within one year and the author is not different
+      (mostly a one-word title proper without an author, "Sportstugeboken" + "33 av de bästa..."); their Worksheet is
+      "Rejected matches - full title ok"
     - a row with a Chalmers holding (zipa_holding, z_holding or za_holding) is always left out (so all of tier 4)
     - a row is included if similarity >= 0.6 or check_score >= 80
     - a row from tier 3 is also left out if another candidate of the same card has a Chalmers holding
@@ -77,7 +81,8 @@ TIERS = {
 NOT_MATCHES = ("no", "rejected", "ref")
 SELECTED_SHEET = "Selected for update"
 SELECTED_COLOUR = "70AD47"
-SELECTED_TIERS = ("1a", "2", "3", "4", "5")
+SELECTED_TIERS = ("1a", "2", "3", "4", "5", "rejected")
+FULL_TITLE_OK = " - full title ok"
 EXISTING_HOLDING = " - existing holding?"
 REVIEW_COLOUR = "FFEB9C"
 MIN_SIMILARITY = 0.6
@@ -292,6 +297,16 @@ def sort_key(row):
     return -(row.get("check_score") or 0), int(row["id"]) if row["id"].isdigit() else 0
 
 
+def full_title_ok(row):
+    """A Rejected match that is a good match on the full titles: row["title"] is the full card title (title +
+    remainder_of_title, see full_title), compared with the whole Libris title; the year within one year and the
+    author not different, as in check()."""
+    card, source = norm_title(row["title"]).split(), norm_title(row["source_title"]).split()
+    years = year_diff(row["year"], row["source_year"])
+    return (min(len(card), len(source)) > 1 and title_score(row["title"], row["source_title"]) >= GOOD_TITLE
+            and years is not None and years <= 1 and author_match(row["author"], row["source_author"]) != "differs")
+
+
 def select_for_update(tiers):
     """(selected rows, each with worksheet and worksheet_colour set, counts) of the rows to update in Libris."""
     # cards with a Chalmers holding on another Multiple candidate
@@ -305,9 +320,11 @@ def select_for_update(tiers):
                 continue
             review = bool((row.get("other_holding") or "").strip())
             keep = high_score(row) and not (tier == "3" and (row["id"] in held_cards or review))
+            if tier == "rejected":
+                keep = keep and full_title_ok(row)
             if keep:
                 # the card may already be held, as another Libris record (e.g. another print or edition)
-                worksheet = sheet + EXISTING_HOLDING if review else sheet
+                worksheet = (sheet + FULL_TITLE_OK if tier == "rejected" else sheet) + (EXISTING_HOLDING if review else "")
                 selected.append({**row, "worksheet": worksheet, "worksheet_colour": REVIEW_COLOUR if review else colour})
                 counts[worksheet] += 1
             else:
@@ -379,8 +396,8 @@ def write_xlsx(path, tiers, columns, summary):
     ws = wb["Summary"]
     ws.append([])
     ws.append([SELECTED_SHEET, len(selected),
-               f"Rows to update in Libris, from the tiers 1a, 2, 3 and 5: no Chalmers holding, and Similarity >= "
-               f"{MIN_SIMILARITY} or Score >= {MIN_SCORE}",
+               f"Rows to update in Libris, from the tiers 1a, 2, 3 and 5 and Rejected matches with a good match on the "
+               f"full titles: no Chalmers holding, and Similarity >= {MIN_SIMILARITY} or Score >= {MIN_SCORE}",
                "Update in Libris; Worksheet \"... - existing holding?\": check the holding on another record first"])
     for cell in ws[ws.max_row]:
         cell.fill = PatternFill("solid", fgColor=SELECTED_COLOUR)

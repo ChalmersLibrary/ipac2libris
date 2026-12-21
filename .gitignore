@@ -20,6 +20,7 @@ libris_data/
 libris_outfiles/
 matched_data/
 outfiles/
+outfile_samples/
 cth-test/
 output/
 csv/
