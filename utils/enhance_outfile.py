@@ -135,7 +135,7 @@ def shelf_mark_label(shelf, classification, heading):
 
 FINDHOLD_URL = "https://libris.kb.se/_findhold"
 LIBRARY_URL = "https://libris.kb.se/library/{}"
-USER_AGENT = "cth-ipac/v1.0"
+USER_AGENT = "cth-ipac/1.0"
 
 
 @functools.cache

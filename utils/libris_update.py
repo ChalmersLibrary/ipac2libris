@@ -41,7 +41,7 @@ LIBRIS_PW = os.environ.get("LIBRIS_PW", "")
 LIBRIS_EP = os.environ.get("LIBRIS_EP", "").rstrip("/")
 LIBRIS_SIGEL = os.environ.get("LIBRIS_SIGEL", "Zipa")
 
-USER_AGENT = os.environ.get("LIBRIS_USER_AGENT", "ipac2libris/1.0")
+USER_AGENT = os.environ.get("LIBRIS_USER_AGENT", "cth-ipac/1.0")
 # heldBy: always the production library URL, also when testing against staging
 LIBRARY_URL = "https://libris.kb.se/library/{}"
 OUTPUT_COLUMNS = ["id", "title", "libris_id", "libris_redir", "new_holding", "timestamp", "http_status_code"]
