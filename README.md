@@ -69,7 +69,7 @@ Copy *env_examples* to *.env* if you want to configure some of the runtime varia
 | `BATCH_PAUSE_SECONDS` | Length of the pause in seconds | `30` |
 | `LIBRIS_ENH_HOLDING_LOOKUP` | `true` to look up possible existing Z* holdings of matched records (`match_stat` *Single*/*Multiple*) in Libris (`_findhold`) and add it to the output from *utils/enhance_outfile.py* | `false` |    
 | `LIBRIS_EP` | Libris API endpoint | `https://libris-stg.kb.se` |    
-| `LIBRIS_TOKEN_URL` | Libris API authorization URI | `https://login-stg.libris.kb.se/oauth/token` |    
+| `LIBRIS_TOKEN_URL` | Libris API authorization URL | `https://login-stg.libris.kb.se/oauth/token` |    
 | `LIBRIS_USER_AGENT` | Default user agent to use in header when calling Libris API. | `ipac-test/1.0` |    
 | `LIBRIS_SIGEL` | Default Libris sigel for newly created holdings. | `Zipa` |    
 | `LIBRIS_UID` | Libris user ID |  |    
