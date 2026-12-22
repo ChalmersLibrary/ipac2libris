@@ -89,12 +89,17 @@ Reads a scanned IPAC library card (jpeg) and transforms the extracted content in
    Both can be enabled together, either alone, or neither (falling back to the image alone).
 
 2. **`ollama_ocr(image_path)`** - the card is then analysed, using Ollama with a selected VLM model (currently *qwen2.5vl:7b*), using both the image and the previously extracted content together with a customized *prompt* (included in the JSON model).   
-It will attempt to extract the following fields and create a JSON record, used for matching in the next step (see *catalog_card.py* for exact fields, definitions and prompts):   
-- title   
-- author(s)   
+It will attempt to extract the following fields and create a JSON record, used for matching in the next step (see *catalog_card.py* for exact fields, definitions and prompts). Fields in **bold** are used for the Libris matching.     
+
+- **title**   
+- remainder_of_title   
+- **author(s)**   
 - editor(s)   
-- location (place of publication)   
-- year (of publication)   
+- place_of_publication    
+- **place_of_publication_compact_string**     
+- country_of_publication (iso)
+- year   
+- **year_of_publication_compact_string**   
 - language (iso 632-2 code)   
 - format   
 - edition   
@@ -102,19 +107,25 @@ It will attempt to extract the following fields and create a JSON record, used f
 - series   
 - source (publication)   
 - classification code   
-- local shelf   
-- item(s) information  
+- shelf   
+- shelf_heading   
+- shelf_label  
+- serial_holdings   
+- series_notes  
+- reference  
+- items  
+- is_dissertation   
 - notes     
 - type of card [monograph, serial, systematic, reference, offprint, article, multipart]   
 
-It will also list the fields it could not read with certainty (`uncertain_fields`) and the fields that are handwritten on the card (`handwritten_fields`); `needs_review` is set when `uncertain_fields` is not empty.  
+It will also list the fields it could not read with certainty (`uncertain_fields`) and the fields that are handwritten on the card (`handwritten_fields`); `needs_review` is set when `uncertain_fields` is not empty. `tokens_sent` and `tokens_received` is reported for vLLM stats.    
 
 ### ipac_vllm.py   
 
-Alternative (recommended) route to Ollama, using *vLLM* or an external LiteLLM or other API service for OCR and data extraction. Same in- and output.    
+Alternative (recommended) route to Ollama, using *vLLM* or an external LiteLLM or other API service for OCR and data extraction. Same in- and output as above, only different method.    
 Add config parameters to *.env* and run as `python ipac_vllm.py <image path>`   
 
-Please note that each card require two API calls (VLMOCR plus extraction). If you'd rather have one call per card, set USE_VLMOCR=false; you might also switch Tesseract back on (USE_TESSERACT=true) in that case. That's worth comparing, since a large hosted model may not need the separate VLMOCR pass (it might actually render more errors).    
+Please note that each card require two API calls (VLMOCR plus extraction). If you'd rather have one call per card, set USE_VLMOCR=false; you might also switch Tesseract back on (USE_TESSERACT=true) in that case. That's worth comparing, since a large hosted model may not need the separate VLMOCR pass (it might actually render more errors due to OCR vs LLM confusion).    
 
 ### utils/ocr_tesseract.py   
 
@@ -154,8 +165,7 @@ A `shelf_label` is added after `shelf_heading`: the shelf arrangement used in th
 
 ### utils/safe_matches.py    
 
-Will try and compile the reasonably safe Libris matches from the *_enhanced.csv files (written by enhance_outfile.py) into an Excel file: a Summary sheet and one sheet per tier, with all original columns plus check_score,
-check_notes and reason, including a separate sheet of records selected for suggested updates in Libris. Also produces a much more readable output for the manual review.     
+Will try and compile the reasonably safe Libris matches from the *_enhanced.csv files (written by enhance_outfile.py) into an Excel file: a Summary sheet and one sheet per tier, with all original columns plus check_score, check_notes and reason, including a separate sheet of records selected for suggested updates in Libris. Also produces a much more readable output for the manual review.     
 
 `python utils/safe_matches.py matched_data/10619180 --output-xlsx safe_matches_10619180_261105.xlsx`   
 
@@ -171,7 +181,7 @@ Helper utility for batch downloading IPAC images (jpeg) to local storage, using 
 
 ### utils/manual_check_matches.py    
 
-Tool for manually (and visually) compare and verify OCR:ed card data with suggested matchings in Libris. Require *tkinter* and local access to the card JPEGs and output files. See code for other requirements and documentation.      
+Tool to manually (and visually) compare and verify OCR:ed card data with suggested matchings in Libris. Require *tkinter* and local access to the card JPEGs and output files. See code for other requirements and documentation.      
 
 ## CLI usage (batch)  
 
@@ -197,7 +207,7 @@ Single cards (images) can also be OCR'd and analyzed with JSON output written to
 
 ## Apptainer (HPC)   
 
-This app can be run in a portable [Apptainer](https://apptainer.org/) container (recommended if using an HPC environment). The container can be configured and built by using the *ocr_container.def* definition file, like:    
+This app can be run in a portable [Apptainer](https://apptainer.org/) container (highly recommended if using an HPC environment). The container can be configured and built by using the *ocr_container.def* definition file, like:    
 `apptainer build i2l_container.sif i2l_container.def`   
 and executed as:     
 `apptainer exec i2l.sif python main.py --img_zip=img/img_test.zip --backend=vllm --json_db=cards.db --csv=test.csv`
